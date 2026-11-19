@@ -28,6 +28,8 @@
 
 #define NUM_REPS 16 /* No of Repetitions */
 #define SLEEP_DURATION 3 /* in seconds */
+#define C6_STABLE_MS 500 /* GT must stay in C6 this long before measuring */
+#define C6_STABLE_TIMEOUT_MS 5000
 
 const double tolerance = 0.1;
 int fw_handle = -1;
@@ -217,9 +219,14 @@ static void test_idle_residency(int fd, int gt, enum test_type flag)
 	unsigned long elapsed_ms, residency_start, residency_end;
 	struct timespec ts_start, ts_end;
 
-	igt_assert_f(igt_wait(xe_gt_is_in_c6(fd, gt), 1000, 1) ||
+	/*
+	 * A single visit to C6 is not enough: deferred work of previous
+	 * tests may still wake the GT up after it, which would be accounted
+	 * in the measurement below. Wait for a stable C6 window first.
+	 */
+	igt_assert_f(xe_gt_wait_c6_stable(fd, gt, C6_STABLE_MS, C6_STABLE_TIMEOUT_MS) ||
 		     xe_gt_dump_debug_info(fd, gt),
-		     "GT %d not in C6\n", gt);
+		     "GT %d not in stable C6\n", gt);
 
 	if (flag == TEST_S2IDLE) {
 		clock_gettime(CLOCK_BOOTTIME, &ts_start);
@@ -332,8 +339,16 @@ static void toggle_gt_c6(int fd, int n)
 				     xe_gt_dump_debug_info(fd, gt),
 				     "Forcewake released, GT %d should be in C6\n", gt);
 
-		if (n == NUM_REPS)
+		if (n == NUM_REPS) {
+			/* Only the power sample needs the GT to be really idle */
+			xe_for_each_gt(fd, gt)
+				igt_assert_f(xe_gt_wait_c6_stable(fd, gt, C6_STABLE_MS,
+								  C6_STABLE_TIMEOUT_MS) ||
+					     xe_gt_dump_debug_info(fd, gt),
+					     "Forcewake released, GT %d should be in stable C6\n", gt);
+
 			measure_power(&gpu, &gt_c6_power);
+		}
 	} while (--n);
 
 	igt_power_close(&gpu);

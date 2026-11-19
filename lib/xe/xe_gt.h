@@ -21,6 +21,8 @@ void xe_post_hang_ring(int fd, igt_hang_t arg);
 int xe_gt_stats_get_count(int fd, int gt, const char *stat);
 
 bool xe_gt_is_in_c6(int fd, int gt);
+bool xe_gt_wait_c6_stable(int fd, int gt, unsigned int stable_ms,
+			  unsigned int timeout_ms);
 bool xe_gt_dump_debug_info(int fd, int gt);
 
 int xe_gt_fill_engines_by_class(int fd, int gt, int class,

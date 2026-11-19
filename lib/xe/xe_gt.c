@@ -5,7 +5,10 @@
 
 #include <fcntl.h>
 #include <limits.h>
+#include <string.h>
 #include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "igt_core.h"
 #include "igt_debugfs.h"
@@ -228,6 +231,93 @@ bool xe_gt_is_in_c6(int fd, int gt)
 	errno = 0;
 
 	return false;
+}
+
+/**
+ * xe_gt_wait_c6_stable:
+ * @fd: pointer to xe drm fd
+ * @gt: gt number
+ * @stable_ms: time in ms the GT has to stay in C6 without interruption,
+ *	       at least 50 since the idle residency counter has 1ms resolution
+ * @timeout_ms: maximum time in ms to wait for such a stable window
+ *
+ * Wait until @gt reports "gt-c6" in every sample (polled every 10ms) during
+ * a window of at least @stable_ms and, additionally, the idle residency
+ * counter advanced by at least 95% of that window. This is stronger than
+ * xe_gt_is_in_c6(), which can be satisfied by a single transient visit to C6
+ * while the GT is still being woken up by deferred work (e.g. the teardown of
+ * resources released by a previous test). Whenever the condition is violated
+ * the window is restarted.
+ *
+ * Returns: true if a stable window was observed within @timeout_ms, false
+ * otherwise.
+ */
+bool xe_gt_wait_c6_stable(int fd, int gt, unsigned int stable_ms,
+			  unsigned int timeout_ms)
+{
+	struct timespec t_begin, t_pre, t_post, t_win = {};
+	unsigned long res_win = 0, res;
+	char state[16];
+	bool in_window = false, ret = false;
+	int gt_fd;
+
+	igt_assert(stable_ms >= 50);
+
+	gt_fd = xe_sysfs_gt_open(fd, gt);
+	igt_assert(gt_fd >= 0);
+
+	clock_gettime(CLOCK_MONOTONIC, &t_begin);
+	do {
+		unsigned long elapsed;
+
+		igt_assert(igt_sysfs_scanf(gt_fd, "gtidle/idle_status", "%15s",
+					   state) == 1);
+		/*
+		 * Bracket the residency read with timestamps: the window
+		 * is measured from the end of the first read to the start
+		 * of the last one, so being preempted around the reads can
+		 * only make the check more lenient, never fail it.
+		 */
+		clock_gettime(CLOCK_MONOTONIC, &t_pre);
+		igt_assert(igt_sysfs_scanf(gt_fd, "gtidle/idle_residency_ms",
+					   "%lu", &res) == 1);
+		clock_gettime(CLOCK_MONOTONIC, &t_post);
+
+		if (strcmp(state, "gt-c6")) {
+			in_window = false;
+		} else if (!in_window) {
+			t_win = t_post;
+			res_win = res;
+			in_window = true;
+		} else {
+			elapsed = igt_time_elapsed(&t_win, &t_pre) * MSEC_PER_SEC;
+			if (elapsed >= stable_ms) {
+				/* +1: the counter is truncated to whole ms */
+				if ((res - res_win + 1) * 100 >= elapsed * 95) {
+					ret = true;
+					break;
+				}
+				/* C6 counter did not follow, start over */
+				t_win = t_post;
+				res_win = res;
+			}
+		}
+
+		usleep(10 * 1000);
+		clock_gettime(CLOCK_MONOTONIC, &t_post);
+	} while (igt_time_elapsed(&t_begin, &t_post) * MSEC_PER_SEC < timeout_ms);
+
+	close(gt_fd);
+	if (ret)
+		igt_debug("GT%d C6 stable after %.0fms\n", gt,
+			  igt_time_elapsed(&t_begin, &t_post) * MSEC_PER_SEC);
+	else
+		igt_info("GT%d C6 NOT stable after %.0fms (timeout %ums)\n", gt,
+			 igt_time_elapsed(&t_begin, &t_post) * MSEC_PER_SEC,
+			 timeout_ms);
+	errno = 0;
+
+	return ret;
 }
 
 /**

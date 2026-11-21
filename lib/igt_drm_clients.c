@@ -428,15 +428,20 @@ static bool is_drm_fd(int fd_dir, const char *name, dev_t *rdev)
 	int ret;
 
 	ret = fstatat(fd_dir, name, &stat, 0);
+	if (ret)
+		return false;
 
-	if (ret == 0 &&
-	    (stat.st_mode & S_IFMT) == S_IFCHR &&
-	    major(stat.st_rdev) == 226) {
+	if ((stat.st_mode & S_IFMT) != S_IFCHR)
+		return false;
+
+	switch (major(stat.st_rdev)) {
+	case 226: /* DRM */
+	case 261: /* accel */
 		*rdev = stat.st_rdev;
 		return true;
+	default:
+		return false;
 	}
-
-	return false;
 }
 
 static void clients_update_max_lengths(struct igt_drm_clients *clients)

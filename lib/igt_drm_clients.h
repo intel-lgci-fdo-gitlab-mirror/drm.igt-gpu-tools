@@ -7,6 +7,7 @@
 #define IGT_DRM_CLIENTS_H
 
 #include <stdint.h>
+#include <sys/types.h>
 
 #include "lib/igt_drm_fdinfo.h"
 
@@ -63,7 +64,7 @@ struct igt_drm_client {
 	struct igt_drm_client_regions *regions; /* Memory regions present in this client, to map with memory usage. */
 	struct igt_drm_client_engines *engines; /* Engines used by this client, to map with busynees data. */
 	unsigned long id; /* DRM client id from fdinfo. */
-	unsigned int drm_minor; /* DRM minor of this client. */
+	dev_t rdev; /* Device number of the DRM node this client fd refers to. */
 	unsigned int pid; /* PID which has this DRM fd open. */
 	char pid_str[10]; /* Cached PID representation. */
 	char name[24]; /* Process name of the owning PID. */

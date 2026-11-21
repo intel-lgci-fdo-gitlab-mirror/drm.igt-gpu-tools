@@ -83,14 +83,8 @@ static void print_percentage_bar(double percent, int max_len)
 	putchar('|');
 }
 
-/* Get the correct sysfs prefix based on DRM minor number */
-static const char *get_sysfs_drm_path(unsigned int drm_minor)
-{
-	return drm_minor >= 128 ? "/sys/class/drm/renderD" : "/sys/class/drm/card";
-}
-
 /* Detect if driver is bound to the device */
-static bool is_bound(unsigned int drm_minor, const char *driver_name)
+static bool is_bound(dev_t rdev, const char *driver_name)
 {
 	char path[256];
 	char link[256];
@@ -98,8 +92,8 @@ static bool is_bound(unsigned int drm_minor, const char *driver_name)
 	ssize_t len;
 
 	/* Read the driver symlink */
-	snprintf(path, sizeof(path), "%s%u/device/driver",
-		 get_sysfs_drm_path(drm_minor), drm_minor);
+	snprintf(path, sizeof(path), "/sys/dev/char/%u:%u/device/driver",
+		 major(rdev), minor(rdev));
 	len = readlink(path, link, sizeof(link) - 1);
 	if (len == -1)
 		return false;
@@ -117,24 +111,24 @@ static bool is_bound(unsigned int drm_minor, const char *driver_name)
 }
 
 /* Detect if this is an Intel device (i915 or Xe) */
-static bool is_intel_device(unsigned int drm_minor)
+static bool is_intel_device(dev_t rdev)
 {
-	return is_bound(drm_minor, "i915") || is_bound(drm_minor, "xe");
+	return is_bound(rdev, "i915") || is_bound(rdev, "xe");
 }
 
 /* Detect Intel driver variant */
-static enum intel_driver_type detect_intel_driver(unsigned int drm_minor)
+static enum intel_driver_type detect_intel_driver(dev_t rdev)
 {
-	if (is_bound(drm_minor, "xe"))
+	if (is_bound(rdev, "xe"))
 		return INTEL_DRIVER_XE;
-	else if (is_bound(drm_minor, "i915"))
+	else if (is_bound(rdev, "i915"))
 		return INTEL_DRIVER_I915;
 
 	return INTEL_DRIVER_UNKNOWN;
 }
 
 /* Count the number of GTs by checking which gt* directories exist */
-static int get_num_gts(unsigned int drm_minor, enum intel_driver_type driver_type)
+static int get_num_gts(dev_t rdev, enum intel_driver_type driver_type)
 {
 	char path[256];
 	struct stat st;
@@ -144,11 +138,11 @@ static int get_num_gts(unsigned int drm_minor, enum intel_driver_type driver_typ
 	for (int i = 0; i < 8; i++) {
 		if (driver_type == INTEL_DRIVER_XE)
 			/* For Xe, all GTs are under tile0 */
-			snprintf(path, sizeof(path), "%s%u/device/tile0/gt%d",
-				 get_sysfs_drm_path(drm_minor), drm_minor, i);
+			snprintf(path, sizeof(path), "/sys/dev/char/%u:%u/device/tile0/gt%d",
+				 major(rdev), minor(rdev), i);
 		else /* i915 */
-			snprintf(path, sizeof(path), "%s%u/gt/gt%d",
-				 get_sysfs_drm_path(drm_minor), drm_minor, i);
+			snprintf(path, sizeof(path), "/sys/dev/char/%u:%u/gt/gt%d",
+				 major(rdev), minor(rdev), i);
 
 		if (stat(path, &st) == 0 && S_ISDIR(st.st_mode))
 			gt_count++;
@@ -179,7 +173,7 @@ static bool read_freq_value(const char *path, unsigned int *freq)
 }
 
 /* Intel-specific frequency reading for i915/Xe drivers */
-static char *get_intel_frequencies(unsigned int drm_minor)
+static char *get_intel_frequencies(dev_t rdev)
 {
 	char freq_str[512] = "";
 	char gt_info[64];
@@ -189,12 +183,12 @@ static char *get_intel_frequencies(unsigned int drm_minor)
 	bool first = true;
 
 	/* Detect Intel driver variant */
-	driver_type = detect_intel_driver(drm_minor);
+	driver_type = detect_intel_driver(rdev);
 	if (driver_type == INTEL_DRIVER_UNKNOWN)
 		return NULL;
 
 	/* Get GT count from sysfs */
-	num_gts = get_num_gts(drm_minor, driver_type);
+	num_gts = get_num_gts(rdev, driver_type);
 	if (num_gts == 0)
 		return NULL;
 
@@ -207,24 +201,24 @@ static char *get_intel_frequencies(unsigned int drm_minor)
 		/* Read requested frequency */
 		if (driver_type == INTEL_DRIVER_XE)
 			snprintf(freq_path, sizeof(freq_path),
-				 "%s%u/device/tile0/gt%d/freq0/cur_freq",
-				 get_sysfs_drm_path(drm_minor), drm_minor, gt);
+				 "/sys/dev/char/%u:%u/device/tile0/gt%d/freq0/cur_freq",
+				 major(rdev), minor(rdev), gt);
 		else /* i915 */
 			snprintf(freq_path, sizeof(freq_path),
-				 "%s%u/gt/gt%d/rps_cur_freq_mhz",
-				 get_sysfs_drm_path(drm_minor), drm_minor, gt);
+				 "/sys/dev/char/%u:%u/gt/gt%d/rps_cur_freq_mhz",
+				 major(rdev), minor(rdev), gt);
 
 		has_cur = read_freq_value(freq_path, &cur_freq);
 
 		/* Read actual frequency */
 		if (driver_type == INTEL_DRIVER_XE)
 			snprintf(freq_path, sizeof(freq_path),
-				 "%s%u/device/tile0/gt%d/freq0/act_freq",
-				 get_sysfs_drm_path(drm_minor), drm_minor, gt);
+				 "/sys/dev/char/%u:%u/device/tile0/gt%d/freq0/act_freq",
+				 major(rdev), minor(rdev), gt);
 		else /* i915 */
 			snprintf(freq_path, sizeof(freq_path),
-				 "%s%u/gt/gt%d/rps_act_freq_mhz",
-				 get_sysfs_drm_path(drm_minor), drm_minor, gt);
+				 "/sys/dev/char/%u:%u/gt/gt%d/rps_act_freq_mhz",
+				 major(rdev), minor(rdev), gt);
 
 		has_act = read_freq_value(freq_path, &act_freq);
 
@@ -249,11 +243,11 @@ static char *get_intel_frequencies(unsigned int drm_minor)
 }
 
 /* Generic wrapper for frequency reading - dispatches to vendor-specific implementations */
-static char *get_frequencies(unsigned int drm_minor)
+static char *get_frequencies(dev_t rdev)
 {
 	/* Check for Intel devices (i915/Xe) */
-	if (is_intel_device(drm_minor))
-		return get_intel_frequencies(drm_minor);
+	if (is_intel_device(rdev))
+		return get_intel_frequencies(rdev);
 
 	return NULL;
 }
@@ -271,13 +265,14 @@ print_client_header(struct igt_drm_client *c, int lines, int con_w, int con_h,
 	printf(ANSI_HEADER);
 
 	/* Get frequency information */
-	freq_info = get_frequencies(c->drm_minor);
+	freq_info = get_frequencies(c->rdev);
 
 	if (freq_info) {
-		ret = printf("DRM minor %u   Frequency(MHz) %s", c->drm_minor, freq_info);
+		ret = printf("DRM minor %u   Frequency(MHz) %s",
+			     minor(c->rdev), freq_info);
 		free(freq_info);
 	} else {
-		ret = printf("DRM minor %u", c->drm_minor);
+		ret = printf("DRM minor %u", minor(c->rdev));
 	}
 
 	n_spaces(con_w - ret);
@@ -346,7 +341,7 @@ engines_identical(const struct igt_drm_client *c,
 static bool
 newheader(const struct igt_drm_client *c, const struct igt_drm_client *pc)
 {
-	return !pc || c->drm_minor != pc->drm_minor ||
+	return !pc || c->rdev != pc->rdev ||
 	       /*
 		* Below is a a hack for drivers like amdgpu which omit listing
 		* unused engines. Simply treat them as separate minors which
@@ -479,11 +474,9 @@ static int client_cmp(const void *_a, const void *_b, void *unused)
 	long val_a, val_b;
 
 	/* DRM cards into consecutive buckets first. */
-	val_a = a->drm_minor;
-	val_b = b->drm_minor;
-	if (val_a > val_b)
+	if (a->rdev > b->rdev)
 		return 1;
-	else if (val_b > val_a)
+	else if (b->rdev > a->rdev)
 		return -1;
 
 	/*

@@ -188,6 +188,7 @@ igt_drm_client_add(struct igt_drm_clients *clients,
 
 	c->id = info->id;
 	c->rdev = rdev;
+	snprintf(c->driver, sizeof(c->driver), "%s", info->driver);
 	c->clients = clients;
 
 	/* Engines */

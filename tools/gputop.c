@@ -252,15 +252,42 @@ static char *get_frequencies(dev_t rdev)
 	return NULL;
 }
 
+/*
+ * Get the device node name (e.g. card0, renderD128) from sysfs, falling back
+ * to the major:minor numbers.
+ */
+static void get_node_name(dev_t rdev, char *buf, size_t size)
+{
+	char path[64];
+	char link[256];
+	const char *name;
+	ssize_t len;
+
+	snprintf(path, sizeof(path), "/sys/dev/char/%u:%u",
+		 major(rdev), minor(rdev));
+	len = readlink(path, link, sizeof(link) - 1);
+	if (len == -1) {
+		snprintf(buf, size, "%u:%u", major(rdev), minor(rdev));
+		return;
+	}
+	link[len] = '\0';
+
+	name = strrchr(link, '/');
+	snprintf(buf, size, "%s", name ? name + 1 : link);
+}
+
 static int
 print_client_header(struct igt_drm_client *c, int lines, int con_w, int con_h,
 		    int *engine_w)
 {
 	int ret, len;
 	char *freq_info = NULL;
+	char node[256];
 
 	if (lines++ >= con_h)
 		return lines;
+
+	get_node_name(c->rdev, node, sizeof(node));
 
 	printf(ANSI_HEADER);
 
@@ -268,11 +295,11 @@ print_client_header(struct igt_drm_client *c, int lines, int con_w, int con_h,
 	freq_info = get_frequencies(c->rdev);
 
 	if (freq_info) {
-		ret = printf("DRM minor %u   Frequency(MHz) %s",
-			     minor(c->rdev), freq_info);
+		ret = printf("%s (%s)   Frequency(MHz) %s",
+			     node, c->driver, freq_info);
 		free(freq_info);
 	} else {
-		ret = printf("DRM minor %u", minor(c->rdev));
+		ret = printf("%s (%s)", node, c->driver);
 	}
 
 	n_spaces(con_w - ret);

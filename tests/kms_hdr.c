@@ -29,6 +29,8 @@
  */
 
 #include "igt.h"
+#include <ctype.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <termios.h>
 #include <unistd.h>
@@ -354,6 +356,46 @@ static void adjust_brightness(data_t *data, uint32_t flags)
 	igt_assert_eq(igt_backlight_write(context.old, "brightness", &context), 0);
 }
 
+/*
+ * Opens /dev/kmsg positioned at its end, so that only kernel messages
+ * logged after this call are read back.
+ */
+static int kmsg_open_at_end(void)
+{
+	int fd = open("/dev/kmsg", O_RDONLY | O_NONBLOCK);
+
+	if (fd < 0 && (errno == EACCES || errno == EPERM || errno == ENOENT))
+		igt_skip("Cannot open /dev/kmsg: %s\n", strerror(errno));
+	igt_assert_f(fd >= 0, "Failed to open /dev/kmsg: %s\n", strerror(errno));
+	igt_assert(lseek(fd, 0, SEEK_END) >= 0);
+
+	return fd;
+}
+
+/* Returns true if a record read from @kmsg_fd contains "Unknown EOTF <n>". */
+static bool kmsg_has_unknown_eotf(int kmsg_fd)
+{
+	static const char pattern[] = "Unknown EOTF ";
+	char buf[8192];
+	ssize_t len;
+
+	for (;;) {
+		const char *match;
+
+		/* Each read() returns one record, EAGAIN once drained. */
+		len = read(kmsg_fd, buf, sizeof(buf) - 1);
+		if (len < 0 && errno == EPIPE)
+			continue; /* Older records were overwritten, keep going. */
+		if (len <= 0)
+			return false;
+
+		buf[len] = '\0';
+		match = strstr(buf, pattern);
+		if (match && isdigit((unsigned char)match[sizeof(pattern) - 1]))
+			return true;
+	}
+}
+
 static void test_static_toggle(data_t *data, igt_crtc_t *crtc,
 			       uint32_t format, uint32_t flags)
 {
@@ -361,6 +403,7 @@ static void test_static_toggle(data_t *data, igt_crtc_t *crtc,
 	struct hdr_output_metadata hdr;
 	igt_crc_t ref_crc, new_crc;
 	int afb_id;
+	int kmsg_fd = -1;
 
 	/* 10-bit formats are slow, so limit the size. */
 	afb_id = igt_create_fb(data->fd, 512, 512,
@@ -392,11 +435,17 @@ static void test_static_toggle(data_t *data, igt_crtc_t *crtc,
 	}
 
 	/* Apply HDR metadata and 10bpc. We expect a modeset for entering. */
+	if (flags & TEST_INVALID_HDR)
+		kmsg_fd = kmsg_open_at_end();
 	igt_hdr_set_metadata(data->output, &hdr);
 	igt_output_set_prop_value(data->output, IGT_CONNECTOR_MAX_BPC, 10);
 	igt_display_commit_atomic(display, DRM_MODE_ATOMIC_ALLOW_MODESET, NULL);
 	if (flags & TEST_INVALID_HDR) {
-		igt_assert_eq(system("dmesg|tail -n 1000|grep -E \"Unknown EOTF [0-9]+\""), 0);
+		bool logged = kmsg_has_unknown_eotf(kmsg_fd);
+
+		close(kmsg_fd);
+		igt_assert_f(logged,
+			     "Kernel did not log \"Unknown EOTF\" for invalid HDR metadata\n");
 		return;
 	}
 

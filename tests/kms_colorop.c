@@ -306,6 +306,7 @@ static void colorop_plane_test(igt_display_t *display,
 	igt_colorop_t *color_pipeline = NULL;
 	igt_fb_t sw_transform_fb;
 	bool match;
+	bool has_filter;
 	int res;
 
 	/* Skip before the costly fb creation and sw transform if no pipeline matches */
@@ -317,6 +318,16 @@ static void colorop_plane_test(igt_display_t *display,
 	/* reset color pipeline*/
 
 	igt_plane_set_color_pipeline(plane, NULL);
+
+	/*
+	 * The test compares pixel by pixel against a software reference that
+	 * does no filtering. Ask for nearest neighbor so a driver that filters
+	 * (even for unscaled content) is not compared against that reference.
+	 */
+	has_filter = igt_plane_has_prop(plane, IGT_PLANE_SCALING_FILTER);
+	if (has_filter)
+		igt_plane_set_prop_enum(plane, IGT_PLANE_SCALING_FILTER,
+					"Nearest Neighbor");
 
 	/* Commit */
 	igt_plane_set_fb(plane, input_fb);
@@ -383,6 +394,9 @@ static void colorop_plane_test(igt_display_t *display,
 		/* For RGB bypass, output should match input */
 		igt_assert(compare_with_bracket(input_fb, output_fb));
 	}
+
+	if (has_filter)
+		igt_plane_set_prop_enum(plane, IGT_PLANE_SCALING_FILTER, "Default");
 }
 
 /*

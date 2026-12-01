@@ -131,6 +131,7 @@ enum plane_type {
 int drm_fd, msr_fd, pc8_status_fd;
 int debugfs;
 bool has_runtime_pm, has_pc8;
+static const char *pc8_skip_reason;
 struct mode_set_data ms_data;
 
 /* Stuff used when creating FBs and mode setting. */
@@ -222,15 +223,24 @@ static bool supports_pc8_plus_residencies(void)
 
 	rc = pread(msr_fd, &val, sizeof(uint64_t), MSR_PC8_RES);
 	if (rc != sizeof(val))
-		return false;
+		goto no_msr;
 	rc = pread(msr_fd, &val, sizeof(uint64_t), MSR_PC9_RES);
 	if (rc != sizeof(val))
-		return false;
+		goto no_msr;
 	rc = pread(msr_fd, &val, sizeof(uint64_t), MSR_PC10_RES);
 	if (rc != sizeof(val))
-		return false;
+		goto no_msr;
 
-	return igt_pm_pc8_plus_residencies_enabled(msr_fd);
+	if (!igt_pm_pc8_plus_residencies_enabled(msr_fd)) {
+		pc8_skip_reason = "PC8+ package C-state support unknown (BIOS-limited or MSR unreadable)";
+		return false;
+	}
+
+	return true;
+
+no_msr:
+	pc8_skip_reason = "PC8/PC9/PC10 residency MSRs not readable";
+	return false;
 }
 
 static uint64_t get_residency(uint32_t type)
@@ -550,8 +560,10 @@ static void setup_pc8(void)
 	has_pc8 = false;
 
 	/* Only Haswell supports the PC8 feature. */
-	if (!IS_HASWELL(ms_data.devid) && !IS_BROADWELL(ms_data.devid))
+	if (!IS_HASWELL(ms_data.devid) && !IS_BROADWELL(ms_data.devid)) {
+		pc8_skip_reason = "PC8+ residency is only supported on Haswell/Broadwell";
 		return;
+	}
 
 	/* Make sure our Kernel supports MSR and the module is loaded. */
 	igt_require(modprobe("msr") == 0);
@@ -1147,7 +1159,7 @@ gem_execbuf_stress_subtest(int rounds, int wait_flags,
 	igt_require_gem(drm_fd);
 
 	if (wait_flags & WAIT_PC8_RES)
-		igt_require(has_pc8);
+		igt_require_f(has_pc8, "%s\n", pc8_skip_reason);
 
 	i = 0;
 	batch_buf[i++] = MI_NOOP;

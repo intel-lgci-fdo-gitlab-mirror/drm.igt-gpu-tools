@@ -162,7 +162,7 @@ static void subm_workload_init(struct subm *s, struct subm_work_desc *work)
 	s->expected_ticks = xe_spin_nsec_to_ticks(s->fd, s->hwe.gt_id,
 						  s->work.duration_ms * 1000000);
 	for (unsigned int i = 0; i < s->slots; i++)
-		xe_spin_init_opts(s->spin[i], .addr = s->addr[i],
+		xe_spin_init_opts(s->spin[i], .fd = s->fd, .addr = s->addr[i],
 				  .preempt = s->work.preempt,
 				  .ctx_ticks = s->expected_ticks);
 }

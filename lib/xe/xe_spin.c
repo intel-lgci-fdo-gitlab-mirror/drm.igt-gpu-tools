@@ -55,6 +55,13 @@ void xe_spin_init(struct xe_spin *spin, struct xe_spin_opts *opts)
 	uint64_t timestamp_addr = opts->addr + offsetof(struct xe_spin, timestamp);
 	int b = 0;
 	uint32_t devid;
+	bool sem64 = false;
+
+	if (opts->ctx_ticks || opts->multi_queue_switch ||
+	    opts->multi_queue_switch_on_wait) {
+		igt_assert_f(opts->fd > 0, "xe_spin_opts.fd is needed for a semaphore wait\n");
+		sem64 = xe_has_sem64(opts->fd);
+	}
 
 	spin->start = 0;
 	spin->end = 0xffffffff;
@@ -82,10 +89,8 @@ void xe_spin_init(struct xe_spin *spin, struct xe_spin_opts *opts)
 		spin->batch[b++] = ticks_delta_addr;
 		spin->batch[b++] = ticks_delta_addr >> 32;
 		spin->batch[b++] = 0;
-		spin->batch[b++] = MI_SEMAPHORE_WAIT | MI_SEMAPHORE_POLL | MI_SEMAPHORE_SAD_EQ_SDD;
-		spin->batch[b++] = 0;
-		spin->batch[b++] = ticks_delta_addr;
-		spin->batch[b++] = ticks_delta_addr >> 32;
+		b += xe_emit_semaphore_wait(&spin->batch[b], sem64, MI_SEMAPHORE_SAD_EQ_SDD,
+					    false, 0, ticks_delta_addr);
 	}
 
 	loop_addr = opts->addr + b * sizeof(uint32_t);
@@ -180,22 +185,18 @@ void xe_spin_init(struct xe_spin *spin, struct xe_spin_opts *opts)
 	}
 
 	/*
-	 * Insert a MI_SEMAPHORE_WAIT_CMD instruction with condition controlled
-	 * by the user which acts as a queue switch point in multi queue mode.
+	 * Insert a semaphore wait with condition controlled by the user which
+	 * acts as a queue switch point in multi queue mode.
 	 */
 	if (opts->multi_queue_switch || opts->multi_queue_switch_on_wait) {
 		uint64_t wait_addr = opts->addr + offsetof(struct xe_spin, wait_cond);
-		uint32_t sema_cmd = MI_SEMAPHORE_WAIT_CMD | MI_SEMAPHORE_POLL |
-				    MI_SEMAPHORE_SAD_EQ_SDD | 3;
+		uint32_t flags = MI_SEMAPHORE_SAD_EQ_SDD;
 
 		if (opts->multi_queue_switch_on_wait)
-			sema_cmd |= MI_SEMAPHORE_QUEUE_SWITCH_MODE;
+			flags |= MI_SEMAPHORE_QUEUE_SWITCH_MODE;
 
-		spin->batch[b++] = sema_cmd;
-		spin->batch[b++] = 0;
-		spin->batch[b++] = wait_addr;
-		spin->batch[b++] = wait_addr >> 32;
-		spin->batch[b++] = 0;
+		b += xe_emit_semaphore_wait(&spin->batch[b], sem64, flags, true, 0,
+					    wait_addr);
 	}
 
 	spin->batch[b++] = MI_COND_BATCH_BUFFER_END | MI_DO_COMPARE | 2;
@@ -500,6 +501,7 @@ void xe_cork_sync_start(int fd, struct xe_cork *cork)
 {
 	igt_assert(cork);
 
+	cork->spin_opts.fd = fd;
 	cork->spin_opts.addr = cork->addr[0];
 	cork->spin_opts.write_timestamp = true;
 	cork->spin_opts.preempt = true;

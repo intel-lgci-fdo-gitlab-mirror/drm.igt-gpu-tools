@@ -488,7 +488,7 @@ static void mem_copy_busy(int fd, struct drm_xe_engine_class_instance *hwe, uint
 	spin_addr = intel_allocator_alloc_with_strategy(ahnd, bo, bo_size, 0,
 							ALLOC_STRATEGY_LOW_TO_HIGH);
 	xe_vm_bind_sync(fd, vm, bo, 0, spin_addr, bo_size);
-	xe_spin_init_opts(*spin, .addr = spin_addr, .preempt = true,
+	xe_spin_init_opts(*spin, .fd = fd, .addr = spin_addr, .preempt = true,
 			  .ctx_ticks = xe_spin_nsec_to_ticks(fd, 0, duration_ns),
 			  .mem_copy = &mem_copy);
 	igt_assert_eq(pthread_mutex_unlock(lock_init_spin), 0);

@@ -279,7 +279,7 @@ run_job_multi_queue(int fd, struct drm_xe_engine_class_instance *hwe)
 
 	for (i = 0; i < N_GROUP_QUEUES; i++) {
 		/* Yield the shared engine at a switch point instead of busy-spinning. */
-		xe_spin_init_opts(spin[i], .addr = addr[i], .preempt = true,
+		xe_spin_init_opts(spin[i], .fd = fd, .addr = addr[i], .preempt = true,
 				  .multi_queue_switch = true);
 		sync.addr = addr[i] + (char *)&spin[i]->exec_sync - (char *)spin[i];
 		exec.exec_queue_id = exec_queues[i];

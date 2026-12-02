@@ -1904,6 +1904,7 @@ xe_alloc_step_batch(struct workload *wrk, struct w_step *w)
 	w->duration.requested_ticks = xe_spin_nsec_to_ticks(fd, eq->hwe_list[0].gt_id,
 							    1000LL * get_duration(wrk, w));
 	xe_spin_init_opts(&w->xe.data->spin,
+			  .fd = fd,
 			  .addr = w->xe.exec.address,
 			  .preempt = (w->preempt_us > 0),
 			  .ctx_ticks = w->duration.requested_ticks);
@@ -2884,6 +2885,7 @@ static void do_xe_exec(struct workload *wrk, struct w_step *w)
 		w->duration.requested_ticks = xe_spin_nsec_to_ticks(fd, eq->hwe_list[0].gt_id,
 								    1000LL * get_duration(wrk, w));
 		xe_spin_init_opts(&w->xe.data->spin,
+				  .fd = fd,
 				  .addr = w->xe.exec.address,
 				  .preempt = (w->preempt_us > 0),
 				  .ctx_ticks = w->duration.requested_ticks);

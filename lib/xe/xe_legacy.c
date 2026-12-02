@@ -87,6 +87,7 @@ xe_legacy_test_mode(int fd, struct drm_xe_engine_class_instance *eci,
 
 	if (flags & CLOSE_FD)
 		fd = drm_open_driver(DRIVER_XE);
+	spin_opts.fd = fd;
 
 	vm = xe_vm_create(fd, 0, 0);
 	bo_size = sizeof(*data) * (n_execs + extra_execs);

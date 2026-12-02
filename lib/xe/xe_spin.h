@@ -44,6 +44,8 @@ struct xe_spin_mem_copy {
 
 /**
  * struct xe_spin_opts
+ * @fd: xe device fd, needed with @ctx_ticks, @multi_queue_switch or
+ * @multi_queue_switch_on_wait to pick the semaphore wait instruction
  * @addr: offset of spinner within vm
  * @preempt: allow spinner to be preempted or not
  * @multi_queue_switch: Add a SEMAPHORE_WAIT multi-queue switch point
@@ -57,6 +59,7 @@ struct xe_spin_mem_copy {
  * Used to initialize struct xe_spin spinner behavior.
  */
 struct xe_spin_opts {
+	int fd;
 	uint64_t addr;
 	bool preempt;
 	bool multi_queue_switch;

@@ -1035,6 +1035,47 @@ bool xe_has_media_gt(int fd)
 	return false;
 }
 
+static bool xe_gt_has_sem64(const struct drm_xe_gt *gt)
+{
+	uint32_t ver = gt->ip_ver_major * 100 + gt->ip_ver_minor;
+
+	switch (gt->type) {
+	case DRM_XE_QUERY_GT_TYPE_MAIN:
+		/* Xe3p_LPG from B0 (GMD_ID revid 4) */
+		return ver == 3510 && gt->ip_ver_rev >= 4;
+	case DRM_XE_QUERY_GT_TYPE_MEDIA:
+		/* Xe3p_LPM from B0 (GMD_ID revid 4), and Xe3p_HPM */
+		return (ver == 3500 && gt->ip_ver_rev >= 4) || ver == 3503;
+	default:
+		return false;
+	}
+}
+
+/**
+ * xe_has_sem64:
+ * @fd: xe device fd
+ *
+ * Returns true if batches on device @fd must use MI_SEMAPHORE_WAIT_64
+ * instead of MI_SEMAPHORE_WAIT. The two can't be mixed on the same device,
+ * and the kernel uses the 64-bit version only when both the main and the
+ * media GT support it, so follow the same rule.
+ */
+bool xe_has_sem64(int fd)
+{
+	struct xe_device *xe_dev = xe_device_get(fd);
+
+	igt_assert(xe_dev);
+
+	if (!xe_dev->gt_list->num_gt)
+		return false;
+
+	for (int i = 0; i < xe_dev->gt_list->num_gt; i++)
+		if (!xe_gt_has_sem64(&xe_dev->gt_list->gt_list[i]))
+			return false;
+
+	return true;
+}
+
 /**
  * xe_gt_type:
  * @fd: xe device fd

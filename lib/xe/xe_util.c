@@ -360,3 +360,47 @@ void xe_fast_copy(int fd,
 	put_ahnd(ahnd);
 	intel_ctx_destroy(fd, ctx);
 }
+
+/**
+ * xe_emit_semaphore_wait:
+ * @cs: batch buffer pointer to write to
+ * @sem64: emit MI_SEMAPHORE_WAIT_64, see xe_has_sem64()
+ * @flags: MI_SEMAPHORE_SAD_* compare operation, optionally with
+ *	   MI_SEMAPHORE_QUEUE_SWITCH_MODE
+ * @token: emit the token dword in the legacy MI_SEMAPHORE_WAIT
+ * @data: 32-bit value to compare with
+ * @addr: ppGTT address of the semaphore
+ *
+ * Emits a semaphore wait in poll mode. The legacy MI_SEMAPHORE_WAIT is used
+ * unless @sem64 is set, in which case MI_SEMAPHORE_WAIT_64 does a 32-bit
+ * compare.
+ *
+ * Returns: the number of dwords written.
+ */
+int xe_emit_semaphore_wait(uint32_t *cs, bool sem64, uint32_t flags, bool token,
+			   uint32_t data, uint64_t addr)
+{
+	int i = 0;
+
+	if (sem64) {
+		cs[i++] = MI_SEMAPHORE_WAIT_64 | MI_SEMAPHORE_64_INTERRUPT |
+			  MI_SEMAPHORE_64_32BIT_COMPARE |
+			  MI_SEMAPHORE_64_INHIBIT_CTX_SWITCH | flags;
+		cs[i++] = data;
+		cs[i++] = 0;
+		cs[i++] = lower_32_bits(addr);
+		cs[i++] = upper_32_bits(addr);
+		cs[i++] = 0;
+		cs[i++] = 0;
+	} else {
+		cs[i++] = (token ? MI_SEMAPHORE_WAIT_TOKEN : MI_SEMAPHORE_WAIT) |
+			  MI_SEMAPHORE_POLL | flags;
+		cs[i++] = data;
+		cs[i++] = lower_32_bits(addr);
+		cs[i++] = upper_32_bits(addr);
+		if (token)
+			cs[i++] = 0;
+	}
+
+	return i;
+}

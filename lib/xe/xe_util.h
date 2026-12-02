@@ -59,4 +59,7 @@ static inline uint64_t xe_canonical_va(int fd, uint64_t offset) {
 	return sign_extend64(offset, xe_va_bits(fd) - 1);
 }
 
+int xe_emit_semaphore_wait(uint32_t *cs, bool sem64, uint32_t flags, bool token,
+			   uint32_t data, uint64_t addr);
+
 #endif /* XE_UTIL_H */

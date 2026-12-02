@@ -93,7 +93,27 @@ static void force_wedged(int fd)
 	sleep(1);
 }
 
-static void wait_for_wedged_uevent(struct udev_monitor *mon)
+/*
+ * The card index may change across rebind and the bound device is wedged, so
+ * predict it: DRM reuses the lowest minor that is not held by another device.
+ */
+static void predict_card_name_after_rebind(char *card, size_t len)
+{
+	char path[PATH_MAX], real[PATH_MAX];
+	unsigned int idx;
+
+	for (idx = 0; idx < 64; idx++) {
+		snprintf(path, sizeof(path), "/sys/class/drm/card%u", idx);
+
+		/* Free slot, or our own card which gets released by the unbind */
+		if (!realpath(path, real) || strstr(real, pci_slot))
+			break;
+	}
+
+	snprintf(card, len, "card%u", idx);
+}
+
+static void wait_for_wedged_uevent(struct udev_monitor *mon, const char *card)
 {
 	struct udev_device *dev;
 	const char *prop_val;
@@ -118,9 +138,10 @@ static void wait_for_wedged_uevent(struct udev_monitor *mon)
 
 		if (prop_val && !strcmp(prop_val, "cold-reset")) {
 			event_received = true;
-			igt_assert_f(dev_path && strstr(dev_path, pci_slot),
-				     "Expected bus address '%s' to be part of DEVPATH '%s'",
-				     pci_slot, dev_path);
+			igt_assert_f(dev_path &&
+				     !strcmp(strrchr(dev_path, '/') + 1, card),
+				     "Expected '%s' in DEVPATH '%s'",
+				     card, dev_path);
 			udev_device_unref(dev);
 			break;
 		}
@@ -415,6 +436,7 @@ int igt_main()
 
 	igt_subtest_f("cold-reset-wedged") {
 		struct udev_monitor *mon;
+		char card[NAME_MAX];
 
 		errno = 0;
 		igt_skip_on_f(!IS_CRESCENTISLAND(intel_get_drm_devid(fd)),
@@ -430,15 +452,18 @@ int igt_main()
 		ignore_wedged_in_dmesg();
 		mon = igt_watch_uevents();
 
+		predict_card_name_after_rebind(card, sizeof(card));
+
 		drm_close_driver(fd);
 		igt_kmod_rebind("xe", pci_slot);
-		wait_for_wedged_uevent(mon);
+		wait_for_wedged_uevent(mon, card);
 		/*
-		 * Rebind to restore device operation. The first wedge decrements
+		 * Bind again to restore device operation. The first wedge decrements
 		 * times to zero, disabling further fault injection even though
 		 * probability remains at 100.
 		 */
-		igt_kmod_rebind("xe", pci_slot);
+		igt_kmod_bind("xe", pci_slot);
+
 		fd = drm_open_driver(DRIVER_XE);
 		test_spinner_after_recovery(fd);
 	}

@@ -10,7 +10,8 @@ igt@xe_module_load@.*
 #
 igt@sriov_basic.*
 igt@xe_eudebug_sriov.*
-igt@xe_pmu@.*fn-engine-activity.*
+igt@xe_pmu@.*engine-activity-.*
+igt@xe_pmu@gt-c6-idle
 igt@xe_sriov.*
 #
 # display related tests
@@ -58,6 +59,15 @@ igt@xe_pmu@gt-frequency
 #
 igt@xe_query@.*cs-cycles
 #
+# survivability mode is not supported in VF.
+#
+igt@xe_configfs@survivability-mode
+igt@xe_survivability@.*
+#
+# HWMON is not supported inside VF.
+#
+igt@intel_hwmon@hwmon-(read|write)
+#
 # Tests that need to be executed in VM instead.
 #
 igt@xe_live_ktest.*
@@ -70,3 +80,7 @@ igt@xe_wedged@wedged-mode-toggle
 # On VF HW PAT may not be readable
 #
 igt@xe_pat@pat-sw-hw.*
+#
+# VF does not expose intel_vsec crashlog and telemetry in sysfs
+#
+igt@xe_pmt@.*

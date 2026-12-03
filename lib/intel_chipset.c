@@ -83,7 +83,8 @@ static struct pci_device *intel_pci_device_by_class(unsigned int class)
 	/* Grab the Intel device. Try the canonical slot first, then
 	 * walk the entire PCI bus for a matching device. */
 	pci_dev = pci_device_find_by_slot(0, 0, 2, 0);
-	if (pci_dev == NULL || pci_dev->vendor_id != 0x8086) {
+	if (pci_dev == NULL || pci_dev->vendor_id != 0x8086 ||
+			pci_dev->device_class >> 16 != class) {
 		struct pci_device_iterator *iter;
 		struct pci_id_match match;
 

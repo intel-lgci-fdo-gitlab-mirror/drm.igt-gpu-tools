@@ -31,4 +31,6 @@ int xe_gt_count_engines_by_class(int fd, int gt, int class);
 
 int xe_gt_set_freq(int fd, int gt_id, const char *freq_name, uint32_t freq);
 uint32_t xe_gt_get_freq(int fd, int gt_id, const char *freq_name);
+uint32_t xe_gt_get_ignore_eff_freq(int fd, int gt_id);
+int xe_gt_set_ignore_eff_freq(int fd, int gt_id, uint32_t val);
 #endif

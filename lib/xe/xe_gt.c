@@ -436,6 +436,60 @@ int xe_gt_set_freq(int fd, int gt_id, const char *freq_name, uint32_t freq)
 }
 
 /**
+ * xe_gt_set_ignore_eff_freq:
+ * @fd: Xe drm fd
+ * @gt_id: GT id
+ * @val: Value to set ignore_eff_freq
+ *
+ * Set ignore_eff_freq sysfs node.
+ *
+ * Return: success or failure
+ */
+int xe_gt_set_ignore_eff_freq(int fd, int gt_id, uint32_t val)
+{
+	int ret;
+	int gt_fd;
+
+	gt_fd = xe_sysfs_gt_open(fd, gt_id);
+	igt_assert_lte(0, gt_fd);
+
+	ret = igt_sysfs_printf(gt_fd, "freq0/ignore_eff_freq", "%u", val);
+	close(gt_fd);
+
+	return ret;
+}
+
+/**
+ * xe_gt_get_ignore_eff_freq:
+ * @fd: Xe drm fd
+ * @gt_id: GT id
+ *
+ * Get ignore_eff_freq. Function will assert if the sysfs node is
+ * not found.
+ *
+ * Return: ignore_eff_freq value
+ */
+uint32_t xe_gt_get_ignore_eff_freq(int fd, int gt_id)
+{
+	int ret;
+	int gt_fd;
+	uint32_t ignore_eff_freq;
+
+	igt_debug("Opening attr: freq0/ignore_eff_freq\n");
+	gt_fd = xe_sysfs_gt_open(fd, gt_id);
+	igt_assert_lte(0, gt_fd);
+
+	ret = igt_sysfs_scanf(gt_fd, "freq0/ignore_eff_freq", "%u", &ignore_eff_freq);
+	igt_assert_eq(ret, 1);
+
+	igt_debug("gt%d: ignore_eff_freq %u\n", gt_id, ignore_eff_freq);
+
+	close(gt_fd);
+
+	return ignore_eff_freq;
+}
+
+/**
  * xe_gt_get_freq:
  * @fd: pointer to xe drm fd
  * @gt_id: GT id

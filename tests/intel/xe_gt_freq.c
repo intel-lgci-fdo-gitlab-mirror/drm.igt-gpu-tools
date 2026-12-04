@@ -387,6 +387,7 @@ int igt_main()
 	struct drm_xe_engine_class_instance *hwe;
 	uint32_t *stash_min, *stash_max;
 	int max_gt;
+	u32 *stash_ignore_eff_freq = NULL;
 
 	igt_fixture() {
 		fd = drm_open_driver(DRIVER_XE);
@@ -397,10 +398,17 @@ int igt_main()
 		/* The defaults are the same. Stashing the gt0 is enough */
 		stash_min = (uint32_t *) malloc(sizeof(uint32_t) * (max_gt + 1));
 		stash_max = (uint32_t *) malloc(sizeof(uint32_t) * (max_gt + 1));
+		if (xe_sysfs_gt_has_node(fd, 0, "freq0/ignore_eff_freq"))
+			stash_ignore_eff_freq = (uint32_t *) malloc(sizeof(uint32_t) * (max_gt + 1));
 
 		xe_for_each_gt(fd, gt) {
 			stash_min[gt] = xe_gt_get_freq(fd, gt, "min");
 			stash_max[gt] = xe_gt_get_freq(fd, gt, "max");
+			/* Disable use of efficient freq */
+			if (stash_ignore_eff_freq) {
+				stash_ignore_eff_freq[gt] = xe_gt_get_ignore_eff_freq(fd, gt);
+				xe_gt_set_ignore_eff_freq(fd, gt, 1);
+			}
 		}
 		errno = 0;
 	}
@@ -481,9 +489,13 @@ int igt_main()
 		xe_for_each_gt(fd, gt) {
 			xe_gt_set_freq(fd, gt, "max", stash_max[gt]);
 			xe_gt_set_freq(fd, gt, "min", stash_min[gt]);
+			if (stash_ignore_eff_freq)
+				xe_gt_set_ignore_eff_freq(fd, gt, stash_ignore_eff_freq[gt]);
 		}
 		free(stash_min);
 		free(stash_max);
+		if (stash_ignore_eff_freq)
+			free(stash_ignore_eff_freq);
 		drm_close_driver(fd);
 	}
 }

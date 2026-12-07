@@ -2331,6 +2331,25 @@ static char *tr_pmu_name(struct igt_device_card *card)
 	return device;
 }
 
+static char *get_pmu_device(struct igt_device_card *card)
+{
+	char *pci_slot_name = card->pci_slot_name;
+
+	if (pci_slot_name[0] && !is_igpu_pci(pci_slot_name)) {
+		char buf[128], *pmu_device;
+		int ret;
+
+		pmu_device = tr_pmu_name(card);
+		ret = snprintf(buf, sizeof(buf), "/sys/devices/%s/events", pmu_device);
+		if (ret > 0 && ret < sizeof(buf) && !access(buf, F_OK))
+			return pmu_device;
+
+		free(pmu_device);
+	}
+
+	return strdup("i915");
+}
+
 static void interactive_stdin(void)
 {
 	struct termios termios = { };
@@ -2757,10 +2776,7 @@ int main(int argc, char **argv)
 		goto exit;
 	}
 
-	if (card.pci_slot_name[0] && !is_igpu_pci(card.pci_slot_name))
-		pmu_device = tr_pmu_name(&card);
-	else
-		pmu_device = strdup("i915");
+	pmu_device = get_pmu_device(&card);
 
 	codename = igt_device_get_pretty_name(&card, false);
 

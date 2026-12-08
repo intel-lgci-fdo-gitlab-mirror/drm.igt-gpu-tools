@@ -69,6 +69,12 @@ static bool intel_bb_do_tracking;
 static IGT_LIST_HEAD(intel_bb_list);
 static pthread_mutex_t intel_bb_list_lock = PTHREAD_MUTEX_INITIALIZER;
 
+/* Reinit mutex as its state might be locked during fork */
+void intel_bb_reinit_mutex(void)
+{
+	pthread_mutex_init(&intel_bb_list_lock, NULL);
+}
+
 #define CMD_POLY_STIPPLE_OFFSET       0x7906
 
 #define CHECK_RANGE(x) do { \

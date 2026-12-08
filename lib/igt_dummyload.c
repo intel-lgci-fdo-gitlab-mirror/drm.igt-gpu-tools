@@ -717,6 +717,9 @@ void igt_unshare_spins(void)
 {
 	struct igt_spin *it, *n;
 
+	/* Reinit mutex as its state might be locked during fork */
+	pthread_mutex_init(&list_lock, NULL);
+
 	/* Disable the automatic termination on inherited spinners */
 	igt_list_for_each_entry_safe(it, n, &spin_list, link)
 		IGT_INIT_LIST_HEAD(&it->link);

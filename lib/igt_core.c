@@ -2690,6 +2690,20 @@ static void children_exit_handler(int sig)
 }
 
 static pthread_mutex_t print_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t pci_system_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+/* Group shared mutexes to be reinitialized after fork */
+static void reinit_fork_mutexes(void)
+{
+	pthread_mutex_init(&print_mutex, NULL);
+	pthread_mutex_init(&pci_system_mutex, NULL);
+	pthread_mutex_init(&log_buffer_mutex, NULL);
+
+	/* Mutexes used in Intel code */
+	pthread_mutex_init(&ahnd_map_mutex, NULL);
+	intel_allocator_reinit_mutex();
+	intel_bb_reinit_mutex();
+}
 
 bool __igt_fork(void)
 {
@@ -2720,9 +2734,7 @@ bool __igt_fork(void)
 		igt_assert(0);
 	case 0:
 		test_child = true;
-		pthread_mutex_init(&print_mutex, NULL);
-		pthread_mutex_init(&ahnd_map_mutex, NULL);
-		pthread_mutex_init(&log_buffer_mutex, NULL);
+		reinit_fork_mutexes();
 		ahnd_map = igt_map_create(igt_map_hash_64, igt_map_equal_64);
 		child_pid = getpid();
 		child_tid = -1;
@@ -2781,7 +2793,7 @@ bool __igt_multi_fork(void)
 		test_multi_fork_child = true;
 		snprintf(log_prefix, LOG_PREFIX_SIZE, "<g:%d> ", num_test_multi_fork_children - 1);
 		num_test_multi_fork_children = 0; /* only parent should care */
-		pthread_mutex_init(&print_mutex, NULL);
+		reinit_fork_mutexes();
 		child_pid = getpid(); /* for allocator */
 		child_tid = -1; /* for allocator */
 		exit_handler_count = 0;
@@ -3647,7 +3659,6 @@ void igt_srandom(void)
 
 /* IGT wrappers around libpciaccess init/cleanup functions */
 static bool pci_system_initialized;
-static pthread_mutex_t pci_system_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 void igt_pci_system_cleanup(void)
 {

@@ -312,6 +312,8 @@ struct intel_bb {
 	uint64_t user_fence_value;
 };
 
+void intel_bb_reinit_mutex(void);
+
 struct intel_bb *
 intel_bb_create_full(int fd, uint32_t ctx, uint32_t vm,
 		     const intel_ctx_cfg_t *cfg, uint32_t size, uint64_t start,

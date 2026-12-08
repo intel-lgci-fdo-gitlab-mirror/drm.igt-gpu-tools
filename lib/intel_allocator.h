@@ -164,6 +164,7 @@ struct intel_allocator {
 };
 
 void intel_allocator_init(void);
+void intel_allocator_reinit_mutex(void);
 bool __intel_allocator_multiprocess_prepare(void);
 void __intel_allocator_multiprocess_start(void);
 bool intel_allocator_multiprocess_start(void);

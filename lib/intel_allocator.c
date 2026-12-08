@@ -143,6 +143,12 @@ static struct igt_map *handles;
 static struct igt_map *ctx_map;
 static struct igt_map *vm_map;
 static pthread_mutex_t map_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+/* Reinit mutex as its state might be locked during fork */
+void intel_allocator_reinit_mutex(void)
+{
+	pthread_mutex_init(&map_mutex, NULL);
+}
 #define GET_MAP(vm) ((vm) ? vm_map : ctx_map)
 
 static bool multiprocess;

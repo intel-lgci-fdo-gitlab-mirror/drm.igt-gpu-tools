@@ -1023,10 +1023,10 @@ int igt_main()
 	for (i = 0; i < ARRAY_SIZE(tests); i++) {
 		igt_describe_f("%s\n", tests[i].desc);
 		igt_subtest_with_dynamic_f("%s", tests[i].name) {
-			if (tests->atomic && !display.is_atomic)
-				continue;
+			if (tests[i].atomic)
+				igt_require(display.is_atomic);
 
-			tests[i].func(&display, tests->atomic);
+			tests[i].func(&display, tests[i].atomic);
 		}
 	}
 

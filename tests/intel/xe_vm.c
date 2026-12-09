@@ -1073,7 +1073,6 @@ static void xe_vm_bind_array_err(int fd, uint32_t vm, uint32_t exec_queue,
 }
 
 #define BIND_ARRAY_BIND_EXEC_QUEUE_FLAG	(0x1 << 0)
-#define BIND_ARRAY_ENOBUFS_FLAG		(0x1 << 1)
 
 /**
  * SUBTEST: bind-array-twice
@@ -1084,11 +1083,6 @@ static void xe_vm_bind_array_err(int fd, uint32_t vm, uint32_t exec_queue,
  * SUBTEST: bind-array-many
  * Functionality: bind exec_queues
  * Description: Test bind array many times
- * Test category: functionality test
- *
- * SUBTEST: bind-array-enobufs
- * Functionality: bind exec_queues
- * Description: Test bind array that is deliberately oversized to intentionally trigger an -ENOBUFs error
  * Test category: functionality test
  *
  * SUBTEST: bind-array-exec_queue-twice
@@ -1103,10 +1097,11 @@ static void xe_vm_bind_array_err(int fd, uint32_t vm, uint32_t exec_queue,
  */
 static void
 test_bind_array(int fd, struct drm_xe_engine_class_instance *eci, int n_execs,
-		uint64_t addr, size_t bo_size, unsigned int flags)
+		uint64_t addr, unsigned int flags)
 {
 	uint32_t vm;
 	uint64_t base_addr = addr;
+	size_t bo_size;
 	struct drm_xe_sync sync[2] = {
 		{ .type = DRM_XE_SYNC_TYPE_SYNCOBJ, .flags = DRM_XE_SYNC_FLAG_SIGNAL, },
 		{ .type = DRM_XE_SYNC_TYPE_SYNCOBJ, .flags = DRM_XE_SYNC_FLAG_SIGNAL, },
@@ -1129,8 +1124,7 @@ test_bind_array(int fd, struct drm_xe_engine_class_instance *eci, int n_execs,
 	igt_assert(bind_ops);
 
 	vm = xe_vm_create(fd, 0, 0);
-	bo_size = bo_size ?: sizeof(*data) * n_execs;
-	bo_size = xe_bb_size(fd, bo_size);
+	bo_size = xe_bb_size(fd, sizeof(*data) * n_execs);
 
 	bo = xe_bo_create(fd, vm, bo_size,
 			  vram_if_possible(fd, eci->gt_id),
@@ -1152,27 +1146,6 @@ test_bind_array(int fd, struct drm_xe_engine_class_instance *eci, int n_execs,
 	}
 
 	sync[0].handle = syncobj_create(fd, 0);
-	if (flags & BIND_ARRAY_ENOBUFS_FLAG) {
-		struct xe_cork *cork;
-		uint32_t vm_cork;
-
-		vm_cork = xe_vm_create(fd, 0, 0);
-		cork = xe_cork_create_opts(fd, eci, vm_cork, 1, 1);
-		xe_cork_sync_start(fd, cork);
-
-		sync[1].handle = cork->sync[1].handle;
-		sync[1].flags &= ~DRM_XE_SYNC_FLAG_SIGNAL;
-
-		xe_vm_bind_array_err(fd, vm, bind_exec_queue, bind_ops,
-				     n_execs, sync, 2, ENOBUFS);
-		/* destroy queue before sampling again */
-		xe_cork_sync_end(fd, cork);
-		xe_cork_destroy(fd, cork);
-		xe_vm_destroy(fd, vm_cork);
-
-		n_execs = n_execs / 4;
-	}
-
 	xe_vm_bind_array(fd, vm, bind_exec_queue, bind_ops, n_execs, sync, 1);
 
 	addr = base_addr;
@@ -3464,26 +3437,20 @@ int igt_main()
 
 	igt_subtest("bind-array-twice")
 		xe_for_each_engine(fd, hwe)
-			test_bind_array(fd, hwe, 2, 0x1a0000, 0, 0);
+			test_bind_array(fd, hwe, 2, 0x1a0000, 0);
 
 	igt_subtest("bind-array-many")
 		xe_for_each_engine(fd, hwe)
-			test_bind_array(fd, hwe, 16, 0x1a0000, 0, 0);
-
-	igt_subtest("bind-array-enobufs")
-		xe_for_each_engine(fd, hwe)
-			test_bind_array(fd, hwe, xe_has_vram(fd) ? 1024 : 512,
-					0x1a0000, SZ_2M,
-					BIND_ARRAY_ENOBUFS_FLAG);
+			test_bind_array(fd, hwe, 16, 0x1a0000, 0);
 
 	igt_subtest("bind-array-exec_queue-twice")
 		xe_for_each_engine(fd, hwe)
-			test_bind_array(fd, hwe, 2, 0x1a0000, 0,
+			test_bind_array(fd, hwe, 2, 0x1a0000,
 					BIND_ARRAY_BIND_EXEC_QUEUE_FLAG);
 
 	igt_subtest("bind-array-exec_queue-many")
 		xe_for_each_engine(fd, hwe)
-			test_bind_array(fd, hwe, 16, 0x1a0000, 0,
+			test_bind_array(fd, hwe, 16, 0x1a0000,
 					BIND_ARRAY_BIND_EXEC_QUEUE_FLAG);
 
 	igt_subtest("bind-array-conflict")

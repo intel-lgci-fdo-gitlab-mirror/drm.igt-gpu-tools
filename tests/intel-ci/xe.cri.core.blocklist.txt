@@ -82,8 +82,3 @@ igt@xe_evict@evict(?:-beng)?-large-multi-vm(?:-cm)?
 ##################################################################
 igt@xe_survivability@runtime-survivability
 ##################################################################
-#Obsolete: CPU-bind implementation replaced legacy GPU-bind
-# mechanism
-##################################################################
-igt@xe_vm@bind-array-enobufs
-##################################################################

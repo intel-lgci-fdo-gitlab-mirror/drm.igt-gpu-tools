@@ -647,6 +647,16 @@ static void test_hdr(data_t *data, uint32_t flags)
 				prepare_test(data, output,
 					     crtc);
 
+				if (!igt_plane_has_format_mod(data->primary,
+							      hdr_test_formats[i],
+							      DRM_FORMAT_MOD_LINEAR)) {
+					igt_info("%s: Primary plane doesn't support format %s.\n",
+						 igt_output_name(output),
+						 igt_format_str(hdr_test_formats[i]));
+					test_fini(data);
+					continue;
+				}
+
 				data->mode = igt_output_get_mode(output);
 				data->w = data->mode->hdisplay;
 				data->h = data->mode->vdisplay;

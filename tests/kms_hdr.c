@@ -731,6 +731,7 @@ int igt_main()
 		data.fd = drm_open_driver_master(DRIVER_ANY);
 
 		kmstest_set_vt_graphics_mode();
+		igt_require_pipe_crc(data.fd);
 
 		igt_display_require(&data.display, data.fd);
 		igt_require(data.display.is_atomic);

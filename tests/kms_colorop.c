@@ -305,6 +305,7 @@ static void colorop_plane_test(igt_display_t *display,
 {
 	igt_colorop_t *color_pipeline = NULL;
 	igt_fb_t sw_transform_fb;
+	bool match;
 	int res;
 
 	/* Skip before the costly fb creation and sw transform if no pipeline matches */
@@ -326,19 +327,6 @@ static void colorop_plane_test(igt_display_t *display,
 				NULL);
 	igt_get_and_wait_out_fence(output);
 
-	/* create sw transform buffer with output format */
-	res = igt_create_fb(display->drm_fd,
-			    input_fb->width, input_fb->height,
-			    output_fb->drm_format,
-			    DRM_FORMAT_MOD_LINEAR,
-			    &sw_transform_fb);
-	igt_assert_lte(0, res);
-
-	apply_transforms(colorops, input_fb, &sw_transform_fb);
-
-	if (data.dump_check)
-		igt_dump_fb(display, &sw_transform_fb, ".", "sw_transform");
-
 	if (!colorops[0]) {
 		/* bypass test */
 		igt_plane_set_color_pipeline(plane, NULL);
@@ -357,8 +345,23 @@ static void colorop_plane_test(igt_display_t *display,
 	if (data.dump_check)
 		igt_dump_fb(display, output_fb, ".", "output");
 
+	/* create sw transform buffer with output format */
+	res = igt_create_fb(display->drm_fd,
+			    input_fb->width, input_fb->height,
+			    output_fb->drm_format,
+			    DRM_FORMAT_MOD_LINEAR,
+			    &sw_transform_fb);
+	igt_assert_lte(0, res);
+
+	apply_transforms(colorops, input_fb, &sw_transform_fb);
+
+	if (data.dump_check)
+		igt_dump_fb(display, &sw_transform_fb, ".", "sw_transform");
+
 	/* compare sw transformed and KMS transformed FBs */
-	igt_assert(compare_with_bracket(&sw_transform_fb, output_fb));
+	match = compare_with_bracket(&sw_transform_fb, output_fb);
+	igt_remove_fb(display->drm_fd, &sw_transform_fb);
+	igt_assert_f(match, "SW and KMS transformed FBs do not match\n");
 
 	/* Test bypass transition if requested */
 	if (verify_bypass) {

@@ -7160,25 +7160,26 @@ unsigned int igt_get_crtc_current_bpc(igt_crtc_t *crtc)
 	igt_display_t *display = crtc->display;
 	int drmfd = display->drm_fd;
 	char buf[24];
-	char debugfs_name[24];
+	const char *debugfs_name;
 	char *start_loc;
 	int fd, res;
 	unsigned int current;
 
+	if (is_intel_device(drmfd))
+		debugfs_name = "i915_current_bpc";
+	else if (is_amdgpu_device(drmfd))
+		debugfs_name = "amdgpu_current_bpc";
+	else if (is_mtk_device(drmfd))
+		debugfs_name = "mtk_current_bpc";
+	else
+		igt_skip("Current bpc debugfs not supported for this driver\n");
+
 	fd = igt_crtc_debugfs_dir(crtc);
 	igt_assert(fd >= 0);
 
-	if (is_intel_device(drmfd))
-		strcpy(debugfs_name, "i915_current_bpc");
-	else if (is_amdgpu_device(drmfd))
-		strcpy(debugfs_name, "amdgpu_current_bpc");
-	else if (is_mtk_device(drmfd))
-		strcpy(debugfs_name, "mtk_current_bpc");
-
 	res = igt_debugfs_simple_read(fd, debugfs_name, buf, sizeof(buf));
-	igt_require(res > 0);
-
 	close(fd);
+	igt_require(res > 0);
 
 	igt_assert(start_loc = strstr(buf, "Current: "));
 	igt_assert_eq(sscanf(start_loc, "Current: %u", &current), 1);

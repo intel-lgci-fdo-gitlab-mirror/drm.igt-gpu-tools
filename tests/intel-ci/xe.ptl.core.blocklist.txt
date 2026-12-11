@@ -64,6 +64,7 @@ igt@xe_pm@d3hot-i2c
 ##################################################################
 igt@xe_compute@ccs-mode-basic
 igt@xe_compute@ccs-mode-compute-kernel
+igt@xe_compute@eu-busy-10s
 #################################################################
 # Expected skips as the tests are not supported on PTL
 ##################################################################

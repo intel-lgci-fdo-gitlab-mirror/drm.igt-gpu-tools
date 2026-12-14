@@ -745,7 +745,7 @@ int igt_main()
 	data_t data = {};
 
 	igt_fixture() {
-		data.drm_fd = drm_open_driver_master(DRIVER_INTEL | DRIVER_XE);
+		data.drm_fd = drm_open_driver_master(DRIVER_ANY);
 
 		/*
 		 * Plane color pipeline support requires atomic modesetting.
@@ -764,6 +764,7 @@ int igt_main()
 		igt_display_require(&data.display, data.drm_fd);
 		data.display.has_plane_color_pipeline = has_plane_color_pipeline;
 		igt_require(data.display.is_atomic);
+		igt_require(has_plane_color_pipeline);
 	}
 
 	igt_subtest_group()

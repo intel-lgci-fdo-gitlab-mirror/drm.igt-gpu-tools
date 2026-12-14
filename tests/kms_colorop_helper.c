@@ -267,17 +267,25 @@ static bool can_use_colorop(igt_display_t *display, igt_colorop_t *colorop, kms_
 	case KMS_COLOROP_CTM_3X4:
 		return (igt_colorop_get_prop(display, colorop, IGT_COLOROP_TYPE) == DRM_COLOROP_CTM_3X4);
 	case KMS_COLOROP_CUSTOM_LUT1D:
-		if (igt_colorop_get_prop(display, colorop, IGT_COLOROP_TYPE) == DRM_COLOROP_1D_LUT)
-			return true;
-		return false;
+		/* fill_custom_1dlut() writes SIZE entries into a fixed-size table */
+		return igt_colorop_get_prop(display, colorop, IGT_COLOROP_TYPE) ==
+		       DRM_COLOROP_1D_LUT &&
+		       igt_colorop_get_prop(display, colorop, IGT_COLOROP_SIZE) <=
+		       MAX_COLOR_LUT_ENTRIES;
 	case KMS_COLOROP_MULTIPLIER:
 		return (igt_colorop_get_prop(display, colorop, IGT_COLOROP_TYPE) == DRM_COLOROP_MULTIPLIER);
 	case KMS_COLOROP_LUT3D:
-		return (igt_colorop_get_prop(display, colorop, IGT_COLOROP_TYPE) == DRM_COLOROP_3D_LUT);
+		/* The test's 3D LUT data is built for one size and interpolation */
+		return igt_colorop_get_prop(display, colorop, IGT_COLOROP_TYPE) ==
+		       DRM_COLOROP_3D_LUT &&
+		       igt_colorop_get_prop(display, colorop, IGT_COLOROP_SIZE) ==
+		       desired->lut3d_info.size &&
+		       igt_colorop_get_prop(display, colorop, IGT_COLOROP_LUT3D_INTERPOLATION) ==
+		       desired->lut3d_info.interpolation;
 	case KMS_COLOROP_FIXED_MATRIX:
 		if (igt_colorop_get_prop(display, colorop, IGT_COLOROP_TYPE) == DRM_COLOROP_FIXED_MATRIX &&
-		    igt_colorop_try_prop_enum(colorop, IGT_COLOROP_FIXED_MATRIX_TYPE,
-					      kms_colorop_fixed_matrix_names[desired->fixed_matrix_info.fixed_matrix_type]))
+		    igt_colorop_has_prop_enum_value(colorop, IGT_COLOROP_FIXED_MATRIX_TYPE,
+						    kms_colorop_fixed_matrix_names[desired->fixed_matrix_info.fixed_matrix_type]))
 			return true;
 		return false;
 	default:
@@ -385,7 +393,6 @@ static void configure_3dlut(igt_display_t *display, kms_colorop_t *colorop, uint
 
 static void set_colorop(igt_display_t *display, kms_colorop_t *colorop)
 {
-	enum drm_colorop_lut3d_interpolation_type interpolation;
 	uint64_t lut_size = 0;
 	uint64_t mult = 1;
 
@@ -409,14 +416,8 @@ static void set_colorop(igt_display_t *display, kms_colorop_t *colorop)
 		igt_colorop_set_prop_value(colorop->colorop, IGT_COLOROP_MULTIPLIER, mult);
 		break;
 	case KMS_COLOROP_LUT3D:
-		lut_size = igt_colorop_get_prop(display, colorop->colorop, IGT_COLOROP_SIZE);
-		interpolation = igt_colorop_get_prop(display, colorop->colorop, IGT_COLOROP_LUT3D_INTERPOLATION);
-
-		/* Check driver's lut size, color depth and interpolation with kms_colorop */
-		igt_skip_on(colorop->lut3d_info.size != lut_size);
-		igt_skip_on(colorop->lut3d_info.interpolation != interpolation);
-
-		configure_3dlut(display, colorop, lut_size);
+		/* can_use_colorop() already matched SIZE and interpolation */
+		configure_3dlut(display, colorop, colorop->lut3d_info.size);
 		break;
 	case KMS_COLOROP_FIXED_MATRIX:
 		igt_colorop_set_prop_enum(colorop->colorop, IGT_COLOROP_FIXED_MATRIX_TYPE,

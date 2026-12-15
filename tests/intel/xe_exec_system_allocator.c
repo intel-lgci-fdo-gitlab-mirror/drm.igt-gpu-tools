@@ -2880,18 +2880,24 @@ int igt_main()
 				    CPU_FAULT_SAME_PAGE);
 
 	for (const struct section *s = esections; s->name; s++) {
-		igt_subtest_f("evict-%s", s->name)
+		igt_subtest_f("evict-%s", s->name) {
+			igt_require(xe_has_vram(fd));
+
 			xe_for_each_engine(fd, hwe) {
 				many_allocs(fd, hwe,
 					    xe_visible_vram_size(fd, hwe->gt_id),
 					    SZ_8M, SZ_1M, NULL, s->flags);
 				break;
 			}
+		}
 	}
 
 	for (const struct section *s = esections; s->name; s++) {
-		igt_subtest_f("processes-evict-%s", s->name)
+		igt_subtest_f("processes-evict-%s", s->name) {
+			igt_require(xe_has_vram(fd));
+
 			processes_evict(fd, SZ_8M, SZ_1M, s->flags);
+		}
 	}
 
 	for (const struct section *s = msections; s->name; s++) {

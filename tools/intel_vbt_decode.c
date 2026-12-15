@@ -1723,10 +1723,10 @@ print_detail_timing_data(const struct bdb_edid_dtd *dvo_timing)
 				 dvo_timing->hsync_pulse_width_lo);
 	total = display +
 		((dvo_timing->hblank_hi << 8) | dvo_timing->hblank_lo);
-	printf("\t\t  hdisplay: %d\n", display);
-	printf("\t\t  hsync [%d, %d] %s\n", sync_start, sync_end,
+	printf("\t\t\thdisplay: %d\n", display);
+	printf("\t\t\thsync [%d, %d] %s\n", sync_start, sync_end,
 	       dvo_timing->hsync_positive ? "+sync" : "-sync");
-	printf("\t\t  htotal: %d\n", total);
+	printf("\t\t\thtotal: %d\n", total);
 
 	display = (dvo_timing->vactive_hi << 8) | dvo_timing->vactive_lo;
 	sync_start = display + ((dvo_timing->vsync_off_hi << 8) |
@@ -1735,12 +1735,12 @@ print_detail_timing_data(const struct bdb_edid_dtd *dvo_timing)
 				 dvo_timing->vsync_pulse_width_lo);
 	total = display +
 		((dvo_timing->vblank_hi << 8) | dvo_timing->vblank_lo);
-	printf("\t\t  vdisplay: %d\n", display);
-	printf("\t\t  vsync [%d, %d] %s\n", sync_start, sync_end,
+	printf("\t\t\tvdisplay: %d\n", display);
+	printf("\t\t\tvsync [%d, %d] %s\n", sync_start, sync_end,
 	       dvo_timing->vsync_positive ? "+sync" : "-sync");
-	printf("\t\t  vtotal: %d\n", total);
+	printf("\t\t\tvtotal: %d\n", total);
 
-	printf("\t\t  clock: %d\n", dvo_timing->clock * 10);
+	printf("\t\t\tclock: %d\n", dvo_timing->clock * 10);
 }
 
 static char *decode_pnp_id(u16 mfg_name, char str[4])
@@ -1759,12 +1759,12 @@ static void dump_pnp_id(const struct bdb_edid_pnp_id *pnp_id)
 {
 	char mfg[4];
 
-	printf("\t\t  Mfg name: %s (0x%x)\n",
+	printf("\t\t\tMfg name: %s (0x%x)\n",
 	       decode_pnp_id(pnp_id->mfg_name, mfg), pnp_id->mfg_name);
-	printf("\t\t  Product code: %u\n", pnp_id->product_code);
-	printf("\t\t  Serial: %u\n", pnp_id->serial);
-	printf("\t\t  Mfg week: %d\n", pnp_id->mfg_week);
-	printf("\t\t  Mfg year: %d\n", 1990 + pnp_id->mfg_year);
+	printf("\t\t\tProduct code: %u\n", pnp_id->product_code);
+	printf("\t\t\tSerial: %u\n", pnp_id->serial);
+	printf("\t\t\tMfg week: %d\n", pnp_id->mfg_week);
+	printf("\t\t\tMfg year: %d\n", 1990 + pnp_id->mfg_year);
 }
 
 static void dump_lfp_data(struct context *context,
@@ -1797,15 +1797,15 @@ static void dump_lfp_data(struct context *context,
 		printf("\t\tResolution: %dx%d\n",
 		       fp_timing->x_res, fp_timing->y_res);
 		printf("\t\tFP timing data:\n");
-		printf("\t\t  LVDS: 0x%08lx\n",
+		printf("\t\t\tLVDS: 0x%08lx\n",
 		       (unsigned long)fp_timing->lvds_reg_val);
-		printf("\t\t  PP_ON_DELAYS: 0x%08lx\n",
+		printf("\t\t\tPP_ON_DELAYS: 0x%08lx\n",
 		       (unsigned long)fp_timing->pp_on_reg_val);
-		printf("\t\t  PP_OFF_DELAYS: 0x%08lx\n",
+		printf("\t\t\tPP_OFF_DELAYS: 0x%08lx\n",
 		       (unsigned long)fp_timing->pp_off_reg_val);
-		printf("\t\t  PP_DIVISOR: 0x%08lx\n",
+		printf("\t\t\tPP_DIVISOR: 0x%08lx\n",
 		       (unsigned long)fp_timing->pp_cycle_reg_val);
-		printf("\t\t  PFIT: 0x%08lx\n",
+		printf("\t\t\tPFIT: 0x%08lx\n",
 		       (unsigned long)fp_timing->pfit_reg_val);
 
 		printf("\t\tDVO timing:\n");
@@ -1842,10 +1842,10 @@ static void dump_lfp_data(struct context *context,
 			continue;
 
 		printf("\t\tBlack border:\n");
-		printf("\t\t  Top: %d\n", tail->black_border[i].top);
-		printf("\t\t  Bottom: %d\n", tail->black_border[i].bottom);
-		printf("\t\t  Left: %d\n", tail->black_border[i].left);
-		printf("\t\t  Right: %d\n", tail->black_border[i].right);
+		printf("\t\t\tTop: %d\n", tail->black_border[i].top);
+		printf("\t\t\tBottom: %d\n", tail->black_border[i].bottom);
+		printf("\t\t\tLeft: %d\n", tail->black_border[i].left);
+		printf("\t\t\tRight: %d\n", tail->black_border[i].right);
 
 		if (context->bdb->version < 231)
 			continue;
@@ -2877,10 +2877,10 @@ static void dump_mipi_config(struct context *context,
 		printf("\tPanel %d%s\n", i, panel_str(context, i));
 
 		printf("\t\tGeneral Param\n");
-		printf("\t\t\t BTA disable: %s\n", config->bta_disable ? "Disabled" : "Enabled");
-		printf("\t\t\t Panel Rotation: %d degrees\n", config->rotation * 90);
+		printf("\t\t\tBTA disable: %s\n", config->bta_disable ? "Disabled" : "Enabled");
+		printf("\t\t\tPanel Rotation: %d degrees\n", config->rotation * 90);
 
-		printf("\t\t\t Video Mode Color Format: ");
+		printf("\t\t\tVideo Mode Color Format: ");
 		if (config->videomode_color_format == 0)
 			printf("Not supported\n");
 		else if (config->videomode_color_format == 1)
@@ -2891,24 +2891,24 @@ static void dump_mipi_config(struct context *context,
 			printf("RGB666 Loosely Packed\n");
 		else if (config->videomode_color_format == 4)
 			printf("RGB888\n");
-		printf("\t\t\t PPS GPIO Pins: %s \n",
+		printf("\t\t\tPPS GPIO Pins: %s \n",
 		       config->pwm_blc ? "Using SOC" : "Using PMIC");
-		printf("\t\t\t CABC Support: %s\n",
+		printf("\t\t\tCABC Support: %s\n",
 		       config->cabc_supported ? "supported" : "not supported");
-		printf("\t\t\t Mode: %s\n",
+		printf("\t\t\tMode: %s\n",
 		       config->is_cmd_mode ? "COMMAND" : "VIDEO");
-		printf("\t\t\t Video transfer mode: %s (0x%x)\n",
+		printf("\t\t\tVideo transfer mode: %s (0x%x)\n",
 		       config->video_transfer_mode == 1 ? "non-burst with sync pulse" :
 		       config->video_transfer_mode == 2 ? "non-burst with sync events" :
 		       config->video_transfer_mode == 3 ? "burst" : "<unknown>",
 		       config->video_transfer_mode);
-		printf("\t\t\t Dithering: %s\n",
+		printf("\t\t\tDithering: %s\n",
 		       config->enable_dithering ? "done in Display Controller" : "done in Panel Controller");
 
 		printf("\t\tPort Desc\n");
-		printf("\t\t\t Pixel overlap: %d\n", config->pixel_overlap);
-		printf("\t\t\t Lane Count: %d\n", config->lane_cnt + 1);
-		printf("\t\t\t Dual Link Support: ");
+		printf("\t\t\tPixel overlap: %d\n", config->pixel_overlap);
+		printf("\t\t\tLane Count: %d\n", config->lane_cnt + 1);
+		printf("\t\t\tDual Link Support: ");
 		if (config->dual_link == 0)
 			printf("not supported\n");
 		else if (config->dual_link == 1)
@@ -2917,9 +2917,9 @@ static void dump_mipi_config(struct context *context,
 			printf("Pixel Alternative Mode\n");
 
 		printf("\t\tDphy Flags\n");
-		printf("\t\t\t Clock Stop: %s\n",
+		printf("\t\t\tClock Stop: %s\n",
 		       config->enable_clk_stop ? "ENABLED" : "DISABLED");
-		printf("\t\t\t EOT disabled: %s\n\n",
+		printf("\t\t\tEOT disabled: %s\n\n",
 		       config->eot_pkt_disabled ? "EOT not to be sent" : "EOT to be sent");
 
 		printf("\t\tHSTxTimeOut: 0x%x\n", config->hs_tx_timeout);

@@ -1705,7 +1705,7 @@ static void dump_lfp_data_ptrs(struct context *context,
 }
 
 static void
-print_detail_timing_data(const struct bdb_edid_dtd *dvo_timing)
+print_detail_timing_data(int indent, const struct bdb_edid_dtd *dvo_timing)
 {
 	int display, sync_start, sync_end, total;
 
@@ -1716,10 +1716,10 @@ print_detail_timing_data(const struct bdb_edid_dtd *dvo_timing)
 				 dvo_timing->hsync_pulse_width_lo);
 	total = display +
 		((dvo_timing->hblank_hi << 8) | dvo_timing->hblank_lo);
-	field(3, "hdisplay", "%d", display);
-	field(3, "hsync", "[%d, %d] %s",
+	field(indent, "hdisplay", "%d", display);
+	field(indent, "hsync", "[%d, %d] %s",
 	      sync_start, sync_end, dvo_timing->hsync_positive ? "+sync" : "-sync");
-	field(3, "htotal", "%d", total);
+	field(indent, "htotal", "%d", total);
 
 	display = (dvo_timing->vactive_hi << 8) | dvo_timing->vactive_lo;
 	sync_start = display + ((dvo_timing->vsync_off_hi << 8) |
@@ -1728,12 +1728,12 @@ print_detail_timing_data(const struct bdb_edid_dtd *dvo_timing)
 				 dvo_timing->vsync_pulse_width_lo);
 	total = display +
 		((dvo_timing->vblank_hi << 8) | dvo_timing->vblank_lo);
-	field(3, "vdisplay", "%d", display);
-	field(3, "vsync", "[%d, %d] %s",
+	field(indent, "vdisplay", "%d", display);
+	field(indent, "vsync", "[%d, %d] %s",
 	      sync_start, sync_end, dvo_timing->vsync_positive ? "+sync" : "-sync");
-	field(3, "vtotal", "%d", total);
+	field(indent, "vtotal", "%d", total);
 
-	field(3, "clock", "%d", dvo_timing->clock * 10);
+	field(indent, "clock", "%d", dvo_timing->clock * 10);
 }
 
 static char *decode_pnp_id(u16 mfg_name, char str[4])
@@ -1748,15 +1748,15 @@ static char *decode_pnp_id(u16 mfg_name, char str[4])
 	return str;
 }
 
-static void dump_pnp_id(const struct bdb_edid_pnp_id *pnp_id)
+static void dump_pnp_id(int indent, const struct bdb_edid_pnp_id *pnp_id)
 {
 	char mfg[4];
 
-	field(3, "Mfg name", "%s (0x%x)", decode_pnp_id(pnp_id->mfg_name, mfg), pnp_id->mfg_name);
-	field(3, "Product code", "%u", pnp_id->product_code);
-	field(3, "Serial", "%u", pnp_id->serial);
-	field(3, "Mfg week", "%d", pnp_id->mfg_week);
-	field(3, "Mfg year", "%d", 1990 + pnp_id->mfg_year);
+	field(indent, "Mfg name", "%s (0x%x)", decode_pnp_id(pnp_id->mfg_name, mfg), pnp_id->mfg_name);
+	field(indent, "Product code", "%u", pnp_id->product_code);
+	field(indent, "Serial", "%u", pnp_id->serial);
+	field(indent, "Mfg week", "%d", pnp_id->mfg_week);
+	field(indent, "Mfg year", "%d", 1990 + pnp_id->mfg_year);
 }
 
 static void dump_lfp_data(struct context *context,
@@ -1795,10 +1795,10 @@ static void dump_lfp_data(struct context *context,
 		field(3, "PFIT", "0x%08lx", (unsigned long)fp_timing->pfit_reg_val);
 
 		heading(2, "DVO timing");
-		print_detail_timing_data(dvo_timing);
+		print_detail_timing_data(3, dvo_timing);
 
 		heading(2, "PnP ID");
-		dump_pnp_id(pnp_id);
+		dump_pnp_id(3, pnp_id);
 
 		if (!ptrs->panel_name.table_size)
 			continue;
@@ -2291,7 +2291,7 @@ static void dump_oem_custom(struct context *context,
 		field(2, "Refresh rate", "%d", m->refresh_rate);
 
 		heading(2, "DTD");
-		print_detail_timing_data(&m->dtd);
+		print_detail_timing_data(3, &m->dtd);
 
 		if (oem->entry_size >= 28)
 			field(2, "Display flags 2", "%s (0x%04x)",
@@ -2471,7 +2471,7 @@ static void dump_efp_dtd(struct context *context,
 
 	for (int n = 0; n < ARRAY_SIZE(efp->dtd); n++) {
 		heading(1, "EFP DTD #%d", n + 1);
-		print_detail_timing_data(&efp->dtd[n]);
+		print_detail_timing_data(2, &efp->dtd[n]);
 	}
 }
 
@@ -2611,7 +2611,7 @@ static void dump_sdvo_lvds_dtd(struct context *context,
 
 	for (int n = 0; n < ARRAY_SIZE(t->dtd); n++) {
 		heading(1, "SDVO Panel %d%s", n, sdvo_panel_str(context, n));
-		print_detail_timing_data(&t->dtd[n]);
+		print_detail_timing_data(2, &t->dtd[n]);
 	}
 }
 
@@ -2622,7 +2622,7 @@ static void dump_sdvo_lvds_pnp_id(struct context *context,
 
 	for (int n = 0; n < ARRAY_SIZE(t->pnp_id); n++) {
 		heading(1, "SDVO Panel %d%s", n, sdvo_panel_str(context, n));
-		dump_pnp_id(&t->pnp_id[n]);
+		dump_pnp_id(2, &t->pnp_id[n]);
 	}
 }
 

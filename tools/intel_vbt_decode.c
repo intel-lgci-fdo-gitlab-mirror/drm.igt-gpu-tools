@@ -1843,7 +1843,7 @@ static void dump_lfp_data(struct context *context,
 
 		printf("\t\tBlack border:\n");
 		printf("\t\t  Top: %d\n", tail->black_border[i].top);
-		printf("\t\t  Bottom: %d\n", tail->black_border[i].top);
+		printf("\t\t  Bottom: %d\n", tail->black_border[i].bottom);
 		printf("\t\t  Left: %d\n", tail->black_border[i].left);
 		printf("\t\t  Right: %d\n", tail->black_border[i].right);
 

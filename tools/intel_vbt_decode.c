@@ -2860,6 +2860,38 @@ static void dump_fixed_set_mode(struct context *context,
 	printf("\tY Res: %d\n", f->y_res);
 }
 
+static const char *videomode_color_format(int format)
+{
+	switch (format) {
+	case 0:
+		return "Not supported";
+	case PIXEL_FORMAT_RGB565:
+		return "RGB565";
+	case PIXEL_FORMAT_RGB666:
+		return "RGB666";
+	case PIXEL_FORMAT_RGB666_LOOSELY_PACKED:
+		return "RGB666 Loosely Packed";
+	case PIXEL_FORMAT_RGB888:
+		return "RGB888";
+	default:
+		return "Unknown";
+	}
+}
+
+static const char *dual_link_mode(int dual_link)
+{
+	switch (dual_link) {
+	case DUAL_LINK_NOT_SUPPORTED:
+		return "Not supported";
+	case DUAL_LINK_FRONT_BACK:
+		return "Front Back mode";
+	case DUAL_LINK_PIXEL_ALT:
+		return "Pixel Alternative Mode";
+	default:
+		return "Unknown";
+	}
+}
+
 static void dump_mipi_config(struct context *context,
 			     const struct bdb_block *block)
 {
@@ -2879,17 +2911,8 @@ static void dump_mipi_config(struct context *context,
 		printf("\t\t\tBTA disable: %s\n", config->bta_disable ? "Disabled" : "Enabled");
 		printf("\t\t\tPanel Rotation: %d degrees\n", config->rotation * 90);
 
-		printf("\t\t\tVideo Mode Color Format: ");
-		if (config->videomode_color_format == 0)
-			printf("Not supported\n");
-		else if (config->videomode_color_format == 1)
-			printf("RGB565\n");
-		else if (config->videomode_color_format == 2)
-			printf("RGB666\n");
-		else if (config->videomode_color_format == 3)
-			printf("RGB666 Loosely Packed\n");
-		else if (config->videomode_color_format == 4)
-			printf("RGB888\n");
+		printf("\t\t\tVideo Mode Color Format: %s\n",
+		       videomode_color_format(config->videomode_color_format));
 		printf("\t\t\tPPS GPIO Pins: %s \n",
 		       config->pwm_blc ? "Using SOC" : "Using PMIC");
 		printf("\t\t\tCABC Support: %s\n",
@@ -2907,13 +2930,7 @@ static void dump_mipi_config(struct context *context,
 		printf("\t\tPort Desc\n");
 		printf("\t\t\tPixel overlap: %d\n", config->pixel_overlap);
 		printf("\t\t\tLane Count: %d\n", config->lane_cnt + 1);
-		printf("\t\t\tDual Link Support: ");
-		if (config->dual_link == 0)
-			printf("not supported\n");
-		else if (config->dual_link == 1)
-			printf("Front Back mode\n");
-		else
-			printf("Pixel Alternative Mode\n");
+		printf("\t\t\tDual Link Support: %s\n", dual_link_mode(config->dual_link));
 
 		printf("\t\tDphy Flags\n");
 		printf("\t\t\tClock Stop: %s\n",

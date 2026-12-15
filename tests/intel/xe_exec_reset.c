@@ -1031,6 +1031,9 @@ gt_reset(int fd, int gt, int n_threads, int n_sec, unsigned int flags)
 	for (i = 0; i < n_threads; i++)
 		pthread_join(threads[i].thread, NULL);
 
+	if (!(flags & (FAULT_INJECT_STRESS | RESET_SYNC_MODE)))
+		xe_force_gt_reset_sync(fd, gt);
+
 	igt_info("number of resets %d, submissions %d, submit fails %d vm_recreate %d\n",
 		 num_reset, num_submit, num_submit_fail, num_vm_recreate);
 

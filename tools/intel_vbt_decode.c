@@ -1143,13 +1143,12 @@ static void dump_edp_data_rate_override(uint32_t edp_data_rate_override)
 
 	edp_data_rate_override &= BDB_263_VBT_EDP_RATES_MASK;
 
-	printf("\t\teDP data rate override:");
+	printf("\t\teDP data rate override:\n");
 
 	if (!edp_data_rate_override) {
-		printf(" (none)\n");
+		printf("\t\t\t(none)\n");
 		return;
 	}
-	printf("\n");
 
 	for (i = 0; i < BDB_263_VBT_EDP_NUM_RATES; i++)
 		if (link_rates[i][0] & edp_data_rate_override)

@@ -89,14 +89,22 @@ struct edid {
 	/* ... */
 } __packed;
 
-static void hex_dump(const void *data, uint32_t size)
+static void print_indent(int indent)
+{
+	for (int i = 0; i < indent; i++)
+		putchar('\t');
+}
+
+static void hex_dump(int indent, const void *data, uint32_t size)
 {
 	int i;
 	const uint8_t *p = data;
 
 	for (i = 0; i < size; i++) {
-		if (i % 16 == 0)
-			printf("\t%04x: ", i);
+		if (i % 16 == 0) {
+			print_indent(indent);
+			printf("%04x: ", i);
+		}
 		printf("%02x", p[i]);
 		if (i % 16 == 15) {
 			if (i + 1 < size)
@@ -108,12 +116,6 @@ static void hex_dump(const void *data, uint32_t size)
 		}
 	}
 	printf("\n\n");
-}
-
-static void print_indent(int indent)
-{
-	for (int i = 0; i < indent; i++)
-		putchar('\t');
 }
 
 __attribute__((__format__(printf, 3, 4)))
@@ -3301,11 +3303,11 @@ static void dump_rgb_palette(struct context *context,
 	field(1, "Is enabled", "%s (0x%02x)", YESNO(pal->is_enabled), pal->is_enabled);
 
 	heading(1, "Red");
-	hex_dump(pal->red, sizeof(pal->red));
+	hex_dump(2, pal->red, sizeof(pal->red));
 	heading(1, "Green");
-	hex_dump(pal->green, sizeof(pal->green));
+	hex_dump(2, pal->green, sizeof(pal->green));
 	heading(1, "Blue");
-	hex_dump(pal->blue, sizeof(pal->blue));
+	hex_dump(2, pal->blue, sizeof(pal->blue));
 }
 
 #define KB(x) ((x) * 1024)
@@ -3910,7 +3912,7 @@ struct dumper dumpers[] = {
 
 static void hex_dump_block(const struct bdb_block *block)
 {
-	hex_dump(block->data, 3 + block->size);
+	hex_dump(1, block->data, 3 + block->size);
 }
 
 static bool dump_section(struct context *context, int section_id)
@@ -3996,7 +3998,7 @@ static void dump_headers(struct context *context)
 
 	printf("VBT header:\n");
 	if (context->hexdump)
-		hex_dump(vbt, vbt->header_size);
+		hex_dump(1, vbt, vbt->header_size);
 
 	field(1, "VBT signature", "\"%.*s\"", (int)sizeof(vbt->signature), vbt->signature);
 	field(1, "VBT version", "0x%04x (%d.%d)",
@@ -4016,7 +4018,7 @@ static void dump_headers(struct context *context)
 
 	printf("BDB header:\n");
 	if (context->hexdump)
-		hex_dump(bdb, bdb->header_size);
+		hex_dump(1, bdb, bdb->header_size);
 
 	field(1, "BDB signature", "\"%.*s\"", (int)sizeof(bdb->signature), bdb->signature);
 	field(1, "BDB version", "%d", bdb->version);

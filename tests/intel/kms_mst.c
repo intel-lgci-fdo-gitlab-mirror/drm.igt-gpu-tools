@@ -155,6 +155,46 @@ static void create_fbs_for_outputs(int drm_fd, igt_output_t **outputs,
 	}
 }
 
+/*
+ * Fit modes with primary planes attached: some drivers reject an enabled CRTC
+ * without a primary plane, or skip plane bandwidth in the TEST_ONLY probe.
+ */
+static bool fit_modes_with_primary_fb(igt_display_t *display,
+				      igt_output_t **outputs, int num_outputs)
+{
+	igt_plane_t *primaries[MAX_MST_OUTPUT];
+	uint16_t width = 0, height = 0;
+	drmModeModeInfo *mode;
+	struct igt_fb fb;
+	bool fitted;
+	int i;
+
+	for (i = 0; i < num_outputs; i++) {
+		primaries[i] = igt_output_get_plane_type(outputs[i],
+							 DRM_PLANE_TYPE_PRIMARY);
+		for_each_connector_mode(outputs[i], mode) {
+			width = max(width, mode->hdisplay);
+			height = max(height, mode->vdisplay);
+		}
+	}
+	if (!width || !height)
+		return false;
+
+	/* Only used in TEST_ONLY commits, so its contents do not matter. */
+	igt_create_fb(display->drm_fd, width, height, DRM_FORMAT_XRGB8888,
+		      DRM_FORMAT_MOD_LINEAR, &fb);
+	for (i = 0; i < num_outputs; i++)
+		igt_plane_set_fb(primaries[i], &fb);
+
+	fitted = igt_fit_modes_in_bw(display);
+
+	for (i = 0; i < num_outputs; i++)
+		igt_plane_set_fb(primaries[i], NULL);
+	igt_remove_fb(display->drm_fd, &fb);
+
+	return fitted;
+}
+
 static void run_mst_subset_and_verify(igt_display_t *display,
 				      igt_output_t **active_outputs,
 				      int num_active,
@@ -183,7 +223,7 @@ static void run_mst_subset_and_verify(igt_display_t *display,
 
 	select_non_joiner_modes(drm_fd, active_outputs, num_active);
 
-	igt_require_f(igt_fit_modes_in_bw(display),
+	igt_require_f(fit_modes_with_primary_fb(display, active_outputs, num_active),
 		      "Unable to fit modes in bw\n");
 
 	create_fbs_for_outputs(drm_fd, active_outputs, num_active, fbs);

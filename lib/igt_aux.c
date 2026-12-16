@@ -784,6 +784,27 @@ static void set_pm_test(int power_dir, enum igt_suspend_test test)
 
 #define SQUELCH ">/dev/null 2>&1"
 
+static bool rtcwake_supports_dry_run(void)
+{
+	FILE *fp;
+	char buf[256];
+	bool supported = false;
+
+	/* Like igt_system(), keep the signal helper off while spawning. */
+	igt_suspend_signal_helper();
+	fp = popen("rtcwake --help 2>&1", "r");
+	if (fp) {
+		while (fgets(buf, sizeof(buf), fp)) {
+			if (strstr(buf, "--dry-run") || strstr(buf, "-n,"))
+				supported = true;
+		}
+		pclose(fp);
+	}
+	igt_resume_signal_helper();
+
+	return supported;
+}
+
 static void suspend_via_rtcwake(enum igt_suspend_state state)
 {
 	char cmd[128];
@@ -795,10 +816,15 @@ static void suspend_via_rtcwake(enum igt_suspend_state state)
 
 	/*
 	 * Skip if rtcwake would fail for a reason not related to the kernel's
-	 * suspend functionality.
+	 * suspend functionality. Some implementations (such as toybox) lack
+	 * -n (--dry-run); fall back to "rtcwake -m show" to verify RTC access
+	 * since /sys/power/state was already checked by is_state_supported().
 	 */
-	snprintf(cmd, sizeof(cmd), "rtcwake -n -s %d -m %s " SQUELCH,
-		 delay, suspend_state_name[state]);
+	if (rtcwake_supports_dry_run())
+		snprintf(cmd, sizeof(cmd), "rtcwake -n -s %d -m %s " SQUELCH,
+			 delay, suspend_state_name[state]);
+	else
+		snprintf(cmd, sizeof(cmd), "rtcwake -m show " SQUELCH);
 	ret = igt_system(cmd);
 	igt_require_f(ret == 0, "rtcwake test failed with %i\n"
 		     "This failure could mean that something is wrong with "

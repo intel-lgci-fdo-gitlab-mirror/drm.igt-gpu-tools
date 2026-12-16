@@ -131,6 +131,7 @@ static void open_sync_file(void)
 static void close_sync_file(void)
 {
 	close(sync_fd);
+	unlink(sync_file);
 }
 
 struct process_data {
@@ -1608,6 +1609,7 @@ test_exec(int fd, struct drm_xe_engine_class_instance *eci,
 
 				file_fd = mkstemp(name);
 				posix_fallocate(file_fd, 0, bo_size);
+				unlink(name);
 			} else {
 				mmap_flags |= MAP_ANONYMOUS;
 			}

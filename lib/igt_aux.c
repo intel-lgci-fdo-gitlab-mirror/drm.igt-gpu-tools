@@ -782,6 +782,22 @@ static void set_pm_test(int power_dir, enum igt_suspend_test test)
 	igt_assert(igt_sysfs_set(power_dir, "pm_test", suspend_test_name[test]));
 }
 
+static enum igt_suspend_test get_suspend_test_override(void)
+{
+	const char *env = getenv("IGT_SUSPEND_TEST");
+	enum igt_suspend_test test;
+
+	if (!env || !*env)
+		return SUSPEND_TEST_NONE;
+
+	for (test = SUSPEND_TEST_NONE; test < SUSPEND_TEST_NUM; test++)
+		if (strcmp(suspend_test_name[test], env) == 0)
+			return test;
+
+	igt_warn("Ignoring unknown IGT_SUSPEND_TEST=%s\n", env);
+	return SUSPEND_TEST_NONE;
+}
+
 #define SQUELCH ">/dev/null 2>&1"
 
 static bool rtcwake_supports_dry_run(void)
@@ -1107,7 +1123,12 @@ static void igt_aux_enable_pm_suspend_dbg(int power_dir)
  * delay for a test cycle can be configured by the suspend.pm_test_delay
  * kernel parameter (5 sec by default).
  *
- * #SUSPEND_TEST_NONE specifies a full suspend cycle.
+ * #SUSPEND_TEST_NONE specifies a full suspend cycle. A test runner may
+ * override #SUSPEND_TEST_NONE for non-disk suspend states by setting the
+ * IGT_SUSPEND_TEST environment variable to a /sys/power/pm_test mode
+ * (for example "devices"). An unknown value logs a warning and is ignored,
+ * and a valid override skips the test if /sys/power/pm_test is not readable
+ * and writable.
  * The #SUSPEND_TEST_FREEZER..#SUSPEND_TEST_CORE test points can make it
  * possible to collect error logs in case a full suspend cycle would prevent
  * this by hanging the machine, or they can provide an idea of the faulty
@@ -1126,6 +1147,15 @@ void igt_system_suspend_autoresume(enum igt_suspend_state state,
 
 	igt_require((power_dir = open("/sys/power", O_RDONLY)) >= 0);
 	igt_require(is_state_supported(power_dir, state));
+	if (test == SUSPEND_TEST_NONE && state != SUSPEND_STATE_DISK) {
+		enum igt_suspend_test override = get_suspend_test_override();
+
+		if (override != SUSPEND_TEST_NONE) {
+			igt_info("Using suspend test '%s' from IGT_SUSPEND_TEST\n",
+				 suspend_test_name[override]);
+			test = override;
+		}
+	}
 	igt_require(test == SUSPEND_TEST_NONE ||
 		    faccessat(power_dir, "pm_test", R_OK | W_OK, 0) == 0);
 

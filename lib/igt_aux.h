@@ -169,6 +169,8 @@ enum igt_suspend_state {
 /**
  * igt_suspend_test:
  * @SUSPEND_TEST_NONE: no testing, perform a full suspend/resume cycle
+ *		       (may be overridden for non-disk states via the
+ *		       IGT_SUSPEND_TEST environment variable)
  * @SUSPEND_TEST_FREEZER: complete cycle after freezing all freezable threads
  * @SUSPEND_TEST_DEVICES: complete cycle after the above step and suspending
  *			  devices (before calling the drivers' suspend late and

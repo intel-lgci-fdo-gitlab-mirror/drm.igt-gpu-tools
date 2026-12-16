@@ -701,6 +701,8 @@ bool __console_suspend_saved_state;
 bool __pm_debug_messages_state;
 static char __printk_saved_state[64];
 static ssize_t __printk_saved_state_len = -1;
+/* SUSPEND_TEST_NUM means there is no saved pm_test to restore. */
+static enum igt_suspend_test __pm_test_saved_state = SUSPEND_TEST_NUM;
 
 #define SYSFS_MODULE_PRINTK "/sys/module/printk/parameters/"
 #define PROC_SYS_KERNEL_PRINTK "/proc/sys/kernel/printk"
@@ -826,11 +828,10 @@ static void suspend_via_rtcwake(enum igt_suspend_state state)
 	igt_assert_eq(ret, 0);
 }
 
-static void suspend_via_sysfs(int power_dir, enum igt_suspend_state state)
+static bool suspend_via_sysfs(int power_dir, enum igt_suspend_state state)
 {
 	igt_assert(state < SUSPEND_STATE_NUM);
-	igt_assert(igt_sysfs_set(power_dir, "state",
-				 suspend_state_name[state]));
+	return igt_sysfs_set(power_dir, "state", suspend_state_name[state]);
 }
 
 static bool is_state_supported(int power_dir, enum igt_suspend_state state)
@@ -938,18 +939,30 @@ static void igt_aux_pm_suspend_dbg_restore_exit_handler(int sig)
 	}
 
 	sysfs_fd = open(SYSFS_MODULE_PRINTK, O_RDONLY);
-	if (sysfs_fd < 0)
-		return;
-
-	igt_sysfs_set_boolean(sysfs_fd, "console_suspend", __console_suspend_saved_state);
-	close(sysfs_fd);
+	if (sysfs_fd >= 0) {
+		if (!__igt_sysfs_set_boolean(sysfs_fd, "console_suspend",
+					     __console_suspend_saved_state))
+			igt_warn("Unable to restore console_suspend Err:%d\n",
+				 errno);
+		close(sysfs_fd);
+	}
 
 	power_dir = open("/sys/power", O_RDONLY);
 	if (power_dir <  0)
 		return;
 
-	if (!faccessat(power_dir, "pm_debug_messages", R_OK |  W_OK, 0))
-		igt_sysfs_set_boolean(power_dir, "pm_debug_messages", __pm_debug_messages_state);
+	/* A failed or killed suspend test must not leave pm_test set. */
+	if (__pm_test_saved_state < SUSPEND_TEST_NUM &&
+	    !faccessat(power_dir, "pm_test", W_OK, 0) &&
+	    !igt_sysfs_set(power_dir, "pm_test",
+			   suspend_test_name[__pm_test_saved_state]))
+		igt_warn("Unable to restore pm_test Err:%d\n", errno);
+	__pm_test_saved_state = SUSPEND_TEST_NUM;
+
+	if (!faccessat(power_dir, "pm_debug_messages", R_OK |  W_OK, 0) &&
+	    !__igt_sysfs_set_boolean(power_dir, "pm_debug_messages",
+				     __pm_debug_messages_state))
+		igt_warn("Unable to restore pm_debug_messages Err:%d\n", errno);
 
 	close(power_dir);
 }
@@ -1082,6 +1095,8 @@ void igt_system_suspend_autoresume(enum igt_suspend_state state,
 	int power_dir;
 	enum igt_suspend_test orig_test;
 	enum igt_mem_sleep orig_mem_sleep = MEM_SLEEP_NONE;
+	bool suspended = true;
+	int err = 0;
 
 	igt_require((power_dir = open("/sys/power", O_RDONLY)) >= 0);
 	igt_require(is_state_supported(power_dir, state));
@@ -1092,7 +1107,9 @@ void igt_system_suspend_autoresume(enum igt_suspend_state state,
 		      !igt_get_total_swap_mb(),
 		      "Suspend to disk requires swap space.\n");
 
-	orig_test = get_pm_test(power_dir);
+	if (__pm_test_saved_state == SUSPEND_TEST_NUM)
+		__pm_test_saved_state = get_pm_test(power_dir);
+	orig_test = __pm_test_saved_state;
 	igt_aux_enable_pm_suspend_dbg(power_dir);
 
 	if (state == SUSPEND_STATE_S3) {
@@ -1106,10 +1123,13 @@ void igt_system_suspend_autoresume(enum igt_suspend_state state,
 
 	set_pm_test(power_dir, test);
 
-	if (test == SUSPEND_TEST_NONE)
+	if (test == SUSPEND_TEST_NONE) {
 		suspend_via_rtcwake(state);
-	else
-		suspend_via_sysfs(power_dir, state);
+	} else {
+		suspended = suspend_via_sysfs(power_dir, state);
+		if (!suspended)
+			err = errno;
+	}
 
 	igt_aux_restore_suspend_serial_logs();
 
@@ -1117,7 +1137,14 @@ void igt_system_suspend_autoresume(enum igt_suspend_state state,
 		set_mem_sleep(power_dir, orig_mem_sleep);
 
 	set_pm_test(power_dir, orig_test);
+	__pm_test_saved_state = SUSPEND_TEST_NUM;
 	close(power_dir);
+
+	if (!suspended) {
+		errno = err;
+		igt_assert_f(suspended, "Writing %s to /sys/power/state failed\n",
+			     suspend_state_name[state]);
+	}
 }
 
 static bool igt_aux_hibernation_supported(void)

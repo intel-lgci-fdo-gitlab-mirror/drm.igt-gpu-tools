@@ -178,10 +178,27 @@ void xe_vm_unbind_all_async(int fd, uint32_t vm, uint32_t exec_queue,
 			    sync, num_syncs, 0, 0);
 }
 
-void xe_vm_bind_array(int fd, uint32_t vm, uint32_t exec_queue,
-		      struct drm_xe_vm_bind_op *bind_ops,
-		      uint32_t num_bind, struct drm_xe_sync *sync,
-		      uint32_t num_syncs)
+/**
+ * __xe_vm_bind_array:
+ * @fd: xe device fd
+ * @vm: vm_id of the VM to bind
+ * @exec_queue: exec queue to use for bind, 0 for default
+ * @bind_ops: array of @num_bind bind ops
+ * @num_bind: number of entries in @bind_ops
+ * @sync: array of @num_sync sync objects, or NULL
+ * @num_sync: number of entries in @sync
+ *
+ * Calls DRM_IOCTL_XE_VM_BIND ioctl to perform bind
+ * using vector-of-binds interface. The calling function
+ * can check for expected failure such as -ENOMEM or -ENOSPC.
+ *
+ * Returns 0 for success or -error for failure
+ */
+
+int __xe_vm_bind_array(int fd, uint32_t vm, uint32_t exec_queue,
+		       struct drm_xe_vm_bind_op *bind_ops,
+		       uint32_t num_bind, struct drm_xe_sync *sync,
+		       uint32_t num_syncs)
 {
 	struct drm_xe_vm_bind bind = {
 		.vm_id = vm,
@@ -193,7 +210,34 @@ void xe_vm_bind_array(int fd, uint32_t vm, uint32_t exec_queue,
 	};
 
 	igt_assert(num_bind > 1);
-	igt_assert_eq(igt_ioctl(fd, DRM_IOCTL_XE_VM_BIND, &bind), 0);
+	if (igt_ioctl(fd, DRM_IOCTL_XE_VM_BIND, &bind))
+		return -errno;
+
+	return 0;
+}
+
+/**
+ * xe_vm_bind_array:
+ * @fd: xe device fd
+ * @vm: vm_id of the VM to bind into
+ * @exec_queue: exec queue id to use for bind
+ * @bind_ops: array of @num_bind bind operations
+ * @num_bind: number of entries in @bind_ops, must be greater than 1
+ * @sync: array of @num_sync sync objects, or null
+ * @num_syncs: number of entries in @sync
+ *
+ * Calls DRM_IOCTL_XE_VM_BIND ioctl to perform bind
+ * using vector-of-binds interface.
+ * Asserts that VM_BIND ioctl succeeds.
+ */
+
+void xe_vm_bind_array(int fd, uint32_t vm, uint32_t exec_queue,
+		      struct drm_xe_vm_bind_op *bind_ops,
+		      uint32_t num_bind, struct drm_xe_sync *sync,
+		      uint32_t num_syncs)
+{
+	igt_assert_eq(__xe_vm_bind_array(fd, vm, exec_queue, bind_ops, num_bind, sync, num_syncs),
+		      0);
 }
 
 int  ___xe_vm_bind(int fd, uint32_t vm, uint32_t exec_queue, uint32_t bo,

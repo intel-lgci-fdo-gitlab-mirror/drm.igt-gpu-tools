@@ -47,9 +47,9 @@ igt@xe_exec_reset@gt-mocs-reset
 igt@xe_live_ktest@xe_mocs
 igt@xe_pm@.*-mocs
 #
-# PCI power management capability not present in VF mode
+# PCI and runtime power management capability not present in VF mode
 #
-igt@xe_pm@.*d3
+igt@xe_pm@.*d3.*
 #
 # freq0 node not available for VF
 #
@@ -84,3 +84,11 @@ igt@xe_pat@pat-sw-hw.*
 # VF does not expose intel_vsec crashlog and telemetry in sysfs
 #
 igt@xe_pmt@.*
+#
+# context restore is not supported on VF
+#
+igt@xe_configfs@ctx-restore-(mid|post)-bb(-invalid)?
+#
+# gpu health sysfs not supported for VF
+#
+igt@xe_ras@gpu-health

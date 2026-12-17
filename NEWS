@@ -1,3 +1,123 @@
+Release 2.7 (2026-12-17)
+------------------------
+
+General changes:
+
+- Swati Sharma is a new maintainer.
+
+- New libzstd build dependency. (Jan Maslak)
+
+- Two optional dependencies libnl and libnl_genl (Generic Netlink) are needed
+  for building xe_err_injection test. (Ravi Kishore Koppuravuri)
+
+Runner changes:
+
+- Decode kmsg escapes for dmesg regex in resultgen. (Shuicheng Lin)
+
+Library changes:
+
+- Extended PCI ids for Crescent Island (CRI), PantherLake (PTL), NovaLake-P and
+  NovaLake-S. (Himanshu Girotra)
+
+- Improved KMS pixel blend mode property selection. (Icenowy Zheng)
+
+- Added generic compute dispatch and copy_dword for amdgpu. (Junhua Shen)
+
+- Added support of gfx13 amdgpu family ID. (Sunil Khatri)
+
+- For Xe2+ platforms retrive GPU IP version via GMD_ID. (Xin Wang)
+
+Test changes:
+
+- Add Xe OA unbind/rebind test with an open OA stream. (Umesh Nerlige Ramappa)
+
+- Improvements and fixes for KMS tests. (Mark Yacoub)
+
+- Added new subtests for out-of-band access exception. (Andrzej Hajda)
+
+- Improved Xe PM residency measuring. (Zongyao Bai)
+
+- Improved spinner for Xe3p platforms. (Rodrigo Vivi)
+
+- Fixes for KMS tests. (Lin Tzu Yang, Gil Dekel)
+
+- New test for Platform Monitoring Technology (PMT) with the telemetry and
+  crashlog for CRI and BMG. (Michael J. Ruhl)
+
+- New GPU-agnostic test for GEM_CHANGE_HANDLE ioctl. (Vitaly Prosyak and
+  David Francis)
+
+- New amdgpu unified-interface ioctl fuzz coverage. (Vitaly Prosyak)
+
+- New amdgpu suspend/resume test. (Vitaly Prosyak)
+
+- New tests for AMD SPM (Streaming Performance Monitor). (Vitaly Prosyak)
+
+- Improved KMS colorop tests. (Alex Hung)
+
+- Added simple compute-shader test for panthor. (Daniel Stone)
+
+- New tests for imagination PowerVR. (Luigi Santivetti, Brajesh Gupta and
+  Gyeyoung Baek)
+
+- Extended KMS plane test with max upscaling, max downscaling and rotation.
+  (Juha-Pekka Heikkila)
+
+- New Xe test for Compute Un/Correctable Error injection. (Ravi Kishore
+  Koppuravuri)
+
+- Added coredump decode validation subtests for Xe error capture. (Jan Maslak)
+
+- New amdgpu test for AMDGPU_GEM_LIST_HANDLES ioctl. (Tvrtko Ursulin)
+
+- Added cold-reset wedge subtest for Xe. (Sk Anirban)
+
+- New Xe SR-IOV test to verify limited access to the registers on VFs. (Piotr
+  Piórkowski and Lukasz Laguna)
+
+- Added check for colorop properties on active color pipelines. (Melissa Wen)
+
+- New MSM buffer objects tests. (Jitta Vignan, Sri Vidya Patrayani)
+
+- Improved Xe exec threads handling reset rejection in multi-queue hang.
+  (Nishit Sharma)
+
+- Extend Xe PAT testing for a new device-cache policy XA (WB Transient App)
+  for Xe3p. (Gustavo Sousa)
+
+- Added KMS chamelium HPD subtests for runtime suspended D3hot. (Pranay Samala)
+
+- Improved panthor dev_query buffer size tests. (Deborah Brouwer)
+
+- New amdgpu MES reset test. (Vitaly Prosyak and Jatin Kataria)
+
+- New Xe RAS test for the Intel GPU health state. (Soham Purkait)
+
+- New sriov_pci_config for VF core config. (Piotr Piórkowski)
+
+- Added check for crtc/output combinations for background-color. (Swati Sharma)
+
+- New subtests for tbt-alt and direct link for Thunderbolt dock. (Kunal Joshi)
+
+- New amdgpu sdma atomic-loop user queue reset subtest. (Jesse Zhang)
+
+- New Xe test for sync file access post queue destruction. (Tvrtko Ursulin)
+
+Tools changes:
+
+- Improved intel_gpu_top to work on Virtual Machine with vfio and iGPU
+  passthrough. (Kamil Konieczny)
+
+- Added accelerator devices to gputop. (Gyeyoung Baek)
+
+- Added Tile64 to intel_tiling_detect. (Zbigniew Kempczyński)
+
+- Added support for parallel multi-VM busy migration in vmtb. (Adam Miszczak)
+
+
+And many other bug fixes, improvements, cleanups and new tests.
+
+
 Release 2.6 (2026-09-28)
 ------------------------
 

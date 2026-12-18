@@ -55,6 +55,7 @@
 #include <ctype.h>
 #include <limits.h>
 #include <locale.h>
+#include <math.h>
 #include <uwildmat/uwildmat.h>
 #ifndef ANDROID
 #include <glib.h>
@@ -391,7 +392,7 @@ static int _igt_dynamic_tests_executed = -1;
 /**
  * default_display_detect_timeout: Timeout for display detection, in seconds
  */
-static double default_display_detect_timeout;
+static double default_display_detect_timeout = DEFAULT_DETECT_TIMEOUT;
 
 static void igt_set_default_display_detect_timeout(double timeout)
 {
@@ -1026,7 +1027,7 @@ static void common_init_config(void)
 {
 	GError *error = NULL;
 	int ret = 0;
-	static double timeout = 0.0;
+	double timeout = DEFAULT_DETECT_TIMEOUT;
 
 	igt_key_file = igt_load_igtrc();
 
@@ -1050,7 +1051,7 @@ static void common_init_config(void)
 	if (igt_key_file)
 		timeout = g_key_file_get_double(igt_key_file, "DUT", "DisplayDetectTimeout",
 						&error);
-	if (error) {
+	if (error || !isfinite(timeout) || timeout < 0.0) {
 		igt_debug("Failed to read DisplayDetectTimeout, defaulting to %f\n",
 			  DEFAULT_DETECT_TIMEOUT);
 		g_clear_error(&error);

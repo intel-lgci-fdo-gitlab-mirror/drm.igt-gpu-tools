@@ -181,19 +181,34 @@ int igt_main()
 			       UNIGRAF_RATE_5_4_GHZ,
 			       UNIGRAF_RATE_8_10_GHZ};
 		int current_rate;
-		int max_supported_rate = 0;
-
-		output = igt_output_from_connector(&display, connector);
-		if (output)
-			max_supported_rate = igt_dp_get_max_supported_rate(drm_fd, output);
+		/* volatile: updated inside igt_dynamic_f(), which can longjmp out */
+		volatile int max_supported_rate = 0;
+		volatile bool output_enabled = false;
 
 		for (i = 0; i < ARRAY_SIZE(rates); i++) {
 			igt_dynamic_f("unigraf-dp-link-rate-%d", rates[i]) {
+				output = igt_output_from_connector(&display, connector);
+				igt_assert(output);
+				if (!max_supported_rate) {
+					int rate = igt_dp_get_max_supported_rate(drm_fd, output);
+
+					igt_assert_lt(0, rate);
+					max_supported_rate = rate;
+				}
 				igt_require_f(max_supported_rate >= unigraf_rate_to_kbs(rates[i]),
 					      "Host port physically caps below test rate bounds (Host: %d, Test: %d)\n",
 					      max_supported_rate, unigraf_rate_to_kbs(rates[i]));
 
 				unigraf_reset();
+				if (!output_enabled) {
+					/*
+					 * Enable the output before the first HPD pulse so the
+					 * driver stays active for long-HPD link-param resets.
+					 */
+					init_output_and_display_pattern(&display, output);
+					output_enabled = true;
+				}
+
 				unigraf_set_max_link_rate(rates[i]);
 				unigraf_hpd_pulse(1000000);
 				igt_display_require_output(&display);
@@ -220,6 +235,7 @@ int igt_main()
 		igt_display_require_output(&display);
 		output = igt_output_from_connector(&display, connector);
 		igt_assert(output);
+		init_output_and_display_pattern(&display, output);
 
 		/* Get initial link parameters */
 		current_rate = igt_dp_get_current_link_rate(drm_fd, output);

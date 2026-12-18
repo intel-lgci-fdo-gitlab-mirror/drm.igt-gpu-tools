@@ -38,7 +38,7 @@ static void init_output_and_display_pattern(igt_display_t *display, igt_output_t
 	igt_crtc_t *crtc;
 	struct igt_fb fb;
 	igt_plane_t *primary;
-	drmModeModeInfo *mode = NULL;
+	drmModeModeInfo mode = {};
 	int fb_id;
 	int retries = 10;
 
@@ -51,36 +51,28 @@ static void init_output_and_display_pattern(igt_display_t *display, igt_output_t
 		/* Force an active hardware probe instead of a cached one */
 		drmModeConnector *conn = drmModeGetConnector(display->drm_fd, output->id);
 
-		if (conn && conn->count_modes > 0) {
-			/* Found dynamically probed modes! Update the output config */
-			drmModeFreeConnector(output->config.connector);
-			output->config.connector = conn;
-
-			/* DO NOT call igt_output_refresh here! It would free our probed
-			 * connector and replace it with drmModeGetConnectorCurrent. */
-			mode = &conn->modes[0];
-			if (mode && mode->hdisplay > 0)
-				break;
-		} else if (conn) {
-			drmModeFreeConnector(conn);
-		}
+		if (conn && conn->count_modes > 0)
+			mode = conn->modes[0];
+		drmModeFreeConnector(conn);
+		if (mode.hdisplay > 0)
+			break;
 
 		igt_info("Waiting for connector modes to repopulate after HPD pulse... (%d)\n",
 			 retries);
 		sleep(1);
 	}
 
-	igt_assert(mode);
+	igt_assert(mode.hdisplay > 0);
 
 	igt_output_set_crtc(output, 0);
 	crtc = igt_get_crtc_for_output(display, output);
 	igt_output_set_crtc(output, crtc);
 
-	igt_info("Final Mode: %dx%d\n", mode->hdisplay, mode->vdisplay);
+	igt_info("Final Mode: %dx%d\n", mode.hdisplay, mode.vdisplay);
 
 	/* Create a framebuffer with a solid color pattern */
-	fb_id = igt_create_color_pattern_fb(display->drm_fd, mode->hdisplay,
-					    mode->vdisplay, DRM_FORMAT_XRGB8888,
+	fb_id = igt_create_color_pattern_fb(display->drm_fd, mode.hdisplay,
+					    mode.vdisplay, DRM_FORMAT_XRGB8888,
 					    DRM_FORMAT_MOD_LINEAR, 0, 0, 0, &fb);
 	igt_assert(fb_id > 0);
 
@@ -88,9 +80,9 @@ static void init_output_and_display_pattern(igt_display_t *display, igt_output_t
 
 	igt_assert(primary);
 
-	igt_plane_set_size(primary, mode->hdisplay, mode->vdisplay);
+	igt_plane_set_size(primary, mode.hdisplay, mode.vdisplay);
 	igt_plane_set_fb(primary, &fb);
-	igt_output_override_mode(output, mode);
+	igt_output_override_mode(output, &mode);
 
 	igt_display_commit2(display, COMMIT_ATOMIC);
 
@@ -101,8 +93,8 @@ static void init_output_and_display_pattern(igt_display_t *display, igt_output_t
 	igt_plane_set_prop_value(primary, IGT_PLANE_FB_ID, fb.fb_id);
 	igt_plane_set_prop_value(primary, IGT_PLANE_CRTC_X, 0);
 	igt_plane_set_prop_value(primary, IGT_PLANE_CRTC_Y, 0);
-	igt_plane_set_prop_value(primary, IGT_PLANE_CRTC_W, mode->hdisplay);
-	igt_plane_set_prop_value(primary, IGT_PLANE_CRTC_H, mode->vdisplay);
+	igt_plane_set_prop_value(primary, IGT_PLANE_CRTC_W, mode.hdisplay);
+	igt_plane_set_prop_value(primary, IGT_PLANE_CRTC_H, mode.vdisplay);
 
 	/* Commit the changes atomically */
 	igt_display_commit_atomic(display, DRM_MODE_ATOMIC_ALLOW_MODESET, NULL);

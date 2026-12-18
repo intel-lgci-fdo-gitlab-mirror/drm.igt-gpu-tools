@@ -109,6 +109,8 @@ int igt_main()
 		max_count = unigraf_get_mst_stream_max_count();
 
 		unigraf_hpd_deassert();
+		/* Let the DUT see the disconnect before listing connected connectors */
+		sleep(igt_default_display_detect_timeout());
 
 		already_connected_count = igt_get_connected_connectors(drm_fd, &already_connected);
 
@@ -116,9 +118,12 @@ int igt_main()
 
 		/* i = 0 is SST so we need to process max_count + 1 streams */
 		for (int i = 0; i <= max_count; i++) {
-			unigraf_hpd_deassert();
-			/* Let the hardware detect the new state  */
-			sleep(igt_default_display_detect_timeout());
+			/* HPD is already deasserted for i = 0 */
+			if (i) {
+				unigraf_hpd_deassert();
+				/* Let the hardware detect the new state  */
+				sleep(igt_default_display_detect_timeout());
+			}
 
 			unigraf_set_mst_stream_count(max(i, 1));
 			if (!i)

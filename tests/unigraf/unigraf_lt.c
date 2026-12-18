@@ -115,8 +115,9 @@ int igt_main()
 		igt_require_f(is_intel_device(drm_fd),
 			      "This test relies on Intel-specific debugfs endpoints (e.g., i915_dp_force_link_rate, i915_dp_force_lane_count) for link training verification. Other drivers should implement equivalent generic IGT hooks.\n");
 
-		igt_display_require(&display, drm_fd);
+		/* Open the Unigraf first, as igt_display_require() does with HAVE_UNIGRAF. */
 		unigraf_require_device(drm_fd);
+		igt_display_require(&display, drm_fd);
 
 		connector = unigraf_get_connector(drm_fd);
 	}

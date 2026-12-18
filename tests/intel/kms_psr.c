@@ -931,6 +931,7 @@ int igt_main_args("o", NULL, help_str, opt_handler, &data)
 						igt_display_reset(&data.display);
 						data.output = output;
 						igt_dynamic_f("%s", data.output->name) {
+							data.op = op;
 							data.test_plane_id = DRM_PLANE_TYPE_CURSOR;
 							test_setup(&data);
 							run_test(&data);

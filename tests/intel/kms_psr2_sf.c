@@ -1046,7 +1046,8 @@ static void cleanup(data_t *data)
 
 static bool sel_fetch_pipe_combo_valid(data_t *data)
 {
-	if (data->devid < 14 && !IS_ALDERLAKE_P(data->devid) && data->crtc->hardware_pipe != PIPE_A)
+	if (intel_display_ver(data->devid) < 14 && !IS_ALDERLAKE_P(data->devid) &&
+	    data->crtc->hardware_pipe != PIPE_A)
 		return false;
 
 	if (data->output->config.connector->connector_type == DRM_MODE_CONNECTOR_eDP &&

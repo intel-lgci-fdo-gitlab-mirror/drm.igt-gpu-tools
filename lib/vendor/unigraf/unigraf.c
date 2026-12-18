@@ -373,7 +373,7 @@ bool unigraf_open_device(int drm_fd)
 	int chosen_device = 0;
 	int chosen_role;
 	int chosen_input;
-	int unigraf_stream_count;
+	int unigraf_stream_count = 0;
 
 	assert(igt_can_fail());
 

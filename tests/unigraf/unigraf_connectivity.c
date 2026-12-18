@@ -14,6 +14,7 @@
 #include "drmtest.h"
 #include "igt_aux.h"
 #include "igt_core.h"
+#include "igt_edid.h"
 #include "igt_kms.h"
 #include "unigraf/unigraf.h"
 
@@ -48,6 +49,7 @@ int igt_main()
 		igt_output_t *output;
 		uint32_t unigraf_edid_len;
 		void *unigraf_edid;
+		size_t edid_len;
 		bool found = false;
 
 		/*
@@ -64,6 +66,12 @@ int igt_main()
 		sleep(igt_default_display_detect_timeout());
 
 		unigraf_edid = unigraf_read_edid(0, &unigraf_edid_len);
+		igt_assert_f(unigraf_edid_len >= EDID_BLOCK_SIZE,
+			     "Unigraf returned a short EDID (%u bytes)\n", unigraf_edid_len);
+		edid_len = edid_get_size(unigraf_edid);
+		igt_assert_f(unigraf_edid_len >= edid_len,
+			     "Unigraf returned a truncated EDID (%u of %zu bytes)\n",
+			     unigraf_edid_len, edid_len);
 
 		for_each_connected_output(&display, output) {
 			if (output->config.connector->connector_type !=
@@ -77,8 +85,8 @@ int igt_main()
 			if (!edid_blob)
 				continue;
 
-			if (!memcmp(unigraf_edid, edid_blob->data,
-				    min(edid_blob->length, unigraf_edid_len)))
+			if (edid_blob->length >= edid_len &&
+			    !memcmp(unigraf_edid, edid_blob->data, edid_len))
 				found = true;
 
 			drmModeFreePropertyBlob(edid_blob);

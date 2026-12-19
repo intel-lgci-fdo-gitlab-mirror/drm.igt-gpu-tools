@@ -792,22 +792,23 @@ static void test_flip_to_scaled(data_t *data, uint32_t index,
 
 	primary = igt_output_get_plane_type(output, DRM_PLANE_TYPE_PRIMARY);
 
-	if (data->gen >= 11) {
+	if (is_intel_device(data->drm_fd) && data->gen >= 11)
 		igt_assert_f(igt_plane_has_prop(primary, IGT_PLANE_SCALING_FILTER),
 			     "Plane scaling filter prop not supported!\n");
+
+	if (igt_plane_has_prop(primary, IGT_PLANE_SCALING_FILTER))
 		igt_plane_set_prop_enum(primary, IGT_PLANE_SCALING_FILTER,
 					kmstest_scaling_filter_str(flags));
-	} else {
-		igt_debug("Plane scaling filter prop not supported on gen < 11, running with default\n");
-	}
+	else
+		igt_debug("Plane scaling filter prop not supported, running with default\n");
 
 	igt_skip_on_f(!igt_plane_has_format_mod(primary, data->small_fb.drm_format, data->small_fb.modifier) ||
 		      !igt_plane_has_format_mod(primary, data->big_fb.drm_format,
 		      data->big_fb.modifier), "No requested format/modifier on pipe %s\n",
 		      igt_crtc_name(crtc));
 
+	/* Committed with the primary fb below: some drivers reject a CRTC without one. */
 	set_lut(data, crtc);
-	igt_display_commit_atomic(&data->display, DRM_MODE_ATOMIC_ALLOW_MODESET, NULL);
 
 	data->pipe_crc = igt_crtc_crc_new(crtc,
 					  IGT_PIPE_CRC_SOURCE_AUTO);
@@ -816,8 +817,9 @@ static void test_flip_to_scaled(data_t *data, uint32_t index,
 	igt_plane_set_fb(primary, &data->small_fb);
 	igt_plane_set_size(primary, data->attemptmodewidth,
 			   data->attemptmodeheight);
-	igt_plane_set_rotation(primary,
-			       flip_scenario_test[index].firstrotation);
+	if (igt_plane_has_prop(primary, IGT_PLANE_ROTATION))
+		igt_plane_set_rotation(primary,
+				       flip_scenario_test[index].firstrotation);
 	ret = igt_display_try_commit_atomic(&data->display, DRM_MODE_ATOMIC_ALLOW_MODESET, NULL);
 
 	igt_skip_on_f(ret == -ERANGE, "Platform scaling limits exceeded, skipping.\n");
@@ -826,6 +828,9 @@ static void test_flip_to_scaled(data_t *data, uint32_t index,
 	igt_skip_on_f((ret == -EINVAL) &&
 		      (flip_scenario_test[index].firstrotation != IGT_ROTATION_0),
 		      "Unsupported rotation\n");
+	igt_skip_on_f(ret == -EINVAL && !is_intel_device(data->drm_fd) &&
+		      flip_scenario_test[index].firstmultiplier != 1.0,
+		      "Unsupported scaling factor, skipping.\n");
 	igt_assert_eq(ret, 0);
 
 	igt_pipe_crc_start(data->pipe_crc);
@@ -834,8 +839,9 @@ static void test_flip_to_scaled(data_t *data, uint32_t index,
 	igt_plane_set_fb(primary, &data->big_fb);
 	igt_plane_set_size(primary, data->attemptmodewidth,
 			   data->attemptmodeheight);
-	igt_plane_set_rotation(primary,
-			       flip_scenario_test[index].secondrotation);
+	if (igt_plane_has_prop(primary, IGT_PLANE_ROTATION))
+		igt_plane_set_rotation(primary,
+				       flip_scenario_test[index].secondrotation);
 	ret = igt_display_try_commit_atomic(&data->display,
 					    DRM_MODE_ATOMIC_ALLOW_MODESET  |
 					    DRM_MODE_PAGE_FLIP_EVENT, NULL);
@@ -846,6 +852,9 @@ static void test_flip_to_scaled(data_t *data, uint32_t index,
 	igt_skip_on_f((ret == -EINVAL) &&
 		      (flip_scenario_test[index].secondrotation != IGT_ROTATION_0),
 		      "Unsupported rotation\n");
+	igt_skip_on_f(ret == -EINVAL && !is_intel_device(data->drm_fd) &&
+		      flip_scenario_test[index].secondmultiplier != 1.0,
+		      "Unsupported scaling factor, skipping.\n");
 	igt_assert_eq(ret, 0);
 
 	igt_assert(read(data->drm_fd, &ev, sizeof(ev)) == sizeof(ev));
@@ -883,17 +892,28 @@ static drmModeModeInfoPtr find_mode(data_t *data, igt_output_t *output)
 }
 
 static void run_tests(data_t *data, uint32_t index, igt_crtc_t *crtc,
-		      igt_output_t * output, drmModeModeInfoPtr modetoset)
+		      igt_output_t *output, drmModeModeInfoPtr modetoset)
 {
+	igt_plane_t *primary = igt_crtc_get_plane_type(crtc,
+						       DRM_PLANE_TYPE_PRIMARY);
+
+	igt_skip_on_f(!igt_plane_has_rotation(primary,
+					      flip_scenario_test[index].firstrotation) ||
+		      !igt_plane_has_rotation(primary,
+					      flip_scenario_test[index].secondrotation),
+		      "Unsupported rotation\n");
+
 	test_flip_to_scaled(data, index, crtc,
 			    output, modetoset, 0);
 
 	/*
 	 * test Nearest Neighbor filter. For scaler indexes see
 	 * scaling_filter_names structure in igt_kms.c
-	 * Platform scaling filter property is supported only gen >= 11.
 	 */
-	if (data->gen >= 11)
+	if (igt_plane_has_prop(primary, IGT_PLANE_SCALING_FILTER) &&
+	    (is_intel_device(data->drm_fd) ||
+	     igt_plane_try_prop_enum(primary, IGT_PLANE_SCALING_FILTER,
+				     kmstest_scaling_filter_str(1))))
 		test_flip_to_scaled(data, index,
 				    crtc, output,
 				    modetoset, 1);
@@ -907,15 +927,17 @@ int igt_main()
 	drmModeModeInfoPtr modetoset = NULL;
 
 	igt_fixture() {
-		data.drm_fd = drm_open_driver_master(DRIVER_INTEL | DRIVER_XE);
-		data.gen = intel_display_ver(intel_get_drm_devid(data.drm_fd));
-		igt_require(data.gen >= 9);
+		data.drm_fd = drm_open_driver_master(DRIVER_ANY);
+		if (is_intel_device(data.drm_fd)) {
+			data.gen = intel_display_ver(intel_get_drm_devid(data.drm_fd));
+			igt_require(data.gen >= 9);
+		}
 		igt_display_require(&data.display, data.drm_fd);
 		igt_require(data.display.is_atomic);
 		igt_require_pipe_crc(data.drm_fd);
 		kmstest_set_vt_graphics_mode();
 
-		if (data.gen < 11) {
+		if (is_intel_device(data.drm_fd) && data.gen < 11) {
 			data.attemptmodewidth = 640;
 			data.attemptmodeheight = 480;
 		} else {
@@ -935,7 +957,8 @@ int igt_main()
 							       flip_scenario_test[index].secondformat,
 							       flip_scenario_test[index].secondmodifier));
 
-			if (flip_scenario_test[index].secondmodifier == DRM_FORMAT_MOD_LINEAR &&
+			if (is_intel_device(data.drm_fd) &&
+			    flip_scenario_test[index].secondmodifier == DRM_FORMAT_MOD_LINEAR &&
 			    flip_scenario_test[index].secondrotation & IGT_REFLECT_X)
 				igt_require_f(data.gen >= 35,
 					      "Linear fb with REFLECT_X unsupported\n");
@@ -978,6 +1001,7 @@ int igt_main()
 							continue;
 
 						modetoset = NULL;
+						found = true;
 						igt_dynamic_f("pipe-%s-default-mode",
 							      igt_crtc_name(crtc))
 							run_tests(&data,
@@ -985,9 +1009,12 @@ int igt_main()
 								  crtc,
 								  output,
 								  modetoset);
+						break;
 					}
 				}
-				break;
+				/* Test only the first CRTC that has a valid output. */
+				if (found)
+					break;
 			}
 		}
 	}

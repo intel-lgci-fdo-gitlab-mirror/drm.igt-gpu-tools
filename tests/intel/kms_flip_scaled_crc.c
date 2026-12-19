@@ -692,17 +692,36 @@ static void free_fbs(data_t *data)
 	igt_remove_fb(data->drm_fd, &data->big_fb);
 }
 
+/* Stop CRC capture while the CRTC is still on, so the driver can tear it down. */
+static void free_pipe_crc(data_t *data)
+{
+	if (!data->pipe_crc)
+		return;
+
+	igt_pipe_crc_stop(data->pipe_crc);
+	igt_pipe_crc_free(data->pipe_crc);
+	data->pipe_crc = NULL;
+}
+
 static void set_lut(data_t *data, igt_crtc_t *crtc)
 {
 	struct drm_color_lut *lut;
 	drmModeCrtc *drm_crtc;
 	int i, lut_size;
 
+	if (!igt_crtc_has_prop(crtc, IGT_CRTC_GAMMA_LUT))
+		return;
+
 	drm_crtc = drmModeGetCrtc(data->drm_fd, crtc->crtc_id);
+	igt_assert(drm_crtc);
 	lut_size = drm_crtc->gamma_size;
 	drmModeFreeCrtc(drm_crtc);
 
-	lut = malloc(sizeof(lut[0]) * lut_size);
+	if (lut_size <= 1)
+		return;
+
+	lut = calloc(lut_size, sizeof(lut[0]));
+	igt_assert(lut);
 
 	/*
 	 * The scaler may have lower internal precision than
@@ -710,7 +729,7 @@ static void set_lut(data_t *data, igt_crtc_t *crtc)
 	 * the legacy LUT.
 	 */
 	for (i = 0; i < lut_size; i++) {
-		uint16_t v  = (i * 0xffff / (lut_size - 1)) & 0xff00;
+		uint16_t v  = ((uint64_t)i * 0xffff / (lut_size - 1)) & 0xff00;
 
 		lut[i].red = v;
 		lut[i].green = v;
@@ -725,7 +744,10 @@ static void set_lut(data_t *data, igt_crtc_t *crtc)
 
 static void clear_lut(data_t *data, igt_crtc_t *crtc)
 {
-	igt_crtc_set_prop_value(crtc, IGT_CRTC_GAMMA_LUT, 0);
+	if (!igt_crtc_has_prop(crtc, IGT_CRTC_GAMMA_LUT))
+		return;
+
+	igt_crtc_replace_prop_blob(crtc, IGT_CRTC_GAMMA_LUT, NULL, 0);
 }
 
 static void test_flip_to_scaled(data_t *data, uint32_t index,
@@ -737,6 +759,7 @@ static void test_flip_to_scaled(data_t *data, uint32_t index,
 	struct drm_event_vblank ev;
 	int ret;
 
+	free_pipe_crc(data);
 	igt_display_reset(&data->display);
 	igt_display_commit2(&data->display, COMMIT_ATOMIC);
 
@@ -786,10 +809,6 @@ static void test_flip_to_scaled(data_t *data, uint32_t index,
 	set_lut(data, crtc);
 	igt_display_commit_atomic(&data->display, DRM_MODE_ATOMIC_ALLOW_MODESET, NULL);
 
-	if (data->pipe_crc) {
-		igt_pipe_crc_stop(data->pipe_crc);
-		igt_pipe_crc_free(data->pipe_crc);
-	}
 	data->pipe_crc = igt_crtc_crc_new(crtc,
 					  IGT_PIPE_CRC_SOURCE_AUTO);
 
@@ -834,9 +853,7 @@ static void test_flip_to_scaled(data_t *data, uint32_t index,
 	igt_pipe_crc_get_current(data->drm_fd, data->pipe_crc, &big_crc);
 	igt_assert_crc_equal(&small_crc, &big_crc);
 
-	igt_pipe_crc_stop(data->pipe_crc);
-	igt_pipe_crc_free(data->pipe_crc);
-	data->pipe_crc = NULL;
+	free_pipe_crc(data);
 
 	clear_lut(data, crtc);
 
@@ -923,6 +940,7 @@ int igt_main()
 				igt_require_f(data.gen >= 35,
 					      "Linear fb with REFLECT_X unsupported\n");
 
+			free_pipe_crc(&data);
 			free_fbs(&data);
 			for_each_crtc(&data.display, crtc) {
 				bool found = false;
@@ -975,12 +993,11 @@ int igt_main()
 	}
 
 	igt_fixture() {
+		free_pipe_crc(&data);
 		free_fbs(&data);
-		if (data.pipe_crc) {
-			igt_pipe_crc_stop(data.pipe_crc);
-			igt_pipe_crc_free(data.pipe_crc);
-			data.pipe_crc = NULL;
-		}
+		/* A skipped subtest may leave the 8bpc GAMMA_LUT committed. */
+		igt_display_reset(&data.display);
+		igt_display_commit2(&data.display, COMMIT_ATOMIC);
 		kmstest_set_vt_text_mode();
 		igt_display_fini(&data.display);
 		drm_close_driver(data.drm_fd);

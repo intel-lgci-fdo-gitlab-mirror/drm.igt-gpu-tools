@@ -5604,13 +5604,7 @@ bool __override_all_active_output_modes_to_fit_bw(igt_display_t *display,
 
 		if (!ret)
 			return true;
-#ifdef ENAVAIL
-		/* msm DPU: no free HW blocks; ENAVAIL is Linux-only */
-		if (ret == -ENAVAIL)
-			continue;
-#endif
-		/* msm DPU: -E2BIG for clock/bw/width */
-		if (ret != -ENOSPC && ret != -EINVAL && ret != -E2BIG)
+		else if (ret != -ENOSPC && ret != -EINVAL)
 			return false;
 	}
 

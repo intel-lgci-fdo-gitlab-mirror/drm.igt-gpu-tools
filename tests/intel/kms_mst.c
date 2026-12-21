@@ -108,7 +108,7 @@ static void log_crc_for_outputs(igt_output_t **outputs, int num_outputs,
 	}
 }
 
-static bool select_non_joiner_modes(int drm_fd, igt_output_t **outputs,
+static void select_non_joiner_modes(int drm_fd, igt_output_t **outputs,
 				    int num_outputs)
 {
 	int max_dotclock = igt_get_max_dotclock(drm_fd);
@@ -121,18 +121,14 @@ static bool select_non_joiner_modes(int drm_fd, igt_output_t **outputs,
 		igt_output_t *output = outputs[i];
 		drmModeModeInfo non_joiner_mode;
 
-		if (!intel_max_hdisplay_non_joiner_mode_found(drm_fd,
-							      output->config.connector,
-							      max_dotclock,
-							      &non_joiner_mode)) {
-			igt_info("No non-joiner mode found for %s\n",
-				 output->name);
-			return false;
-		}
+		igt_require_f(intel_max_hdisplay_non_joiner_mode_found(drm_fd,
+									       output->config.connector,
+									       max_dotclock,
+									       &non_joiner_mode),
+			      "No non-joiner mode found for %s\n",
+			      output->name);
 		igt_output_override_mode(output, &non_joiner_mode);
 	}
-
-	return true;
 }
 
 static void create_fbs_for_outputs(int drm_fd, igt_output_t **outputs,
@@ -199,29 +195,12 @@ static bool fit_modes_with_primary_fb(igt_display_t *display,
 	return fitted;
 }
 
-enum subset_result {
-	SUBSET_NO_CRTC,	/* not enough CRTCs can drive these outputs */
-	SUBSET_NO_FIT,	/* enough CRTCs, but no assignment or mode combination fits */
-	SUBSET_RAN,
-};
-
-static void require_outputs_connected(igt_output_t **outputs, int num_outputs)
-{
-	int i;
-
-	for (i = 0; i < num_outputs; i++)
-		igt_require_f(igt_output_is_connected(outputs[i]),
-			      "MST output %s disconnected (topology changed?)\n",
-			      outputs[i]->name);
-}
-
-static enum subset_result
-run_mst_subset_and_verify(igt_display_t *display,
-			  igt_output_t **active_outputs,
-			  int num_active,
-			  int n_crtcs,
-			  uint32_t master_pipes_mask,
-			  uint32_t valid_pipes_mask)
+static void run_mst_subset_and_verify(igt_display_t *display,
+				      igt_output_t **active_outputs,
+				      int num_active,
+				      int n_crtcs,
+				      uint32_t master_pipes_mask,
+				      uint32_t valid_pipes_mask)
 {
 	igt_crc_t pre_crcs[MAX_MST_OUTPUT];
 	igt_crc_t post_crcs[MAX_MST_OUTPUT];
@@ -229,42 +208,23 @@ run_mst_subset_and_verify(igt_display_t *display,
 	uint32_t used_pipes_mask = 0;
 	enum igt_suspend_test stest = SUSPEND_TEST_NONE;
 	int drm_fd = display->drm_fd;
-	igt_output_t *output;
 	int i;
 
-	/*
-	 * MST connectors can go away, e.g. across the previous suspend. Refresh
-	 * all outputs so a destroyed connector is not left in the next commit.
-	 */
-	for_each_output(display, output)
-		igt_output_refresh(output);
-	require_outputs_connected(active_outputs, num_active);
+	igt_require_f(num_active <= n_crtcs,
+		      "Not enough crtcs for MST subset\n");
 
-	if (num_active > n_crtcs ||
-	    !igt_assign_pipes_for_outputs(drm_fd, active_outputs, num_active,
-					  n_crtcs, &used_pipes_mask,
-					  master_pipes_mask,
-					  valid_pipes_mask)) {
-		unsigned int crtcs = 0;
+	igt_require(igt_assign_pipes_for_outputs(drm_fd,
+						 active_outputs,
+						 num_active,
+						 n_crtcs,
+						 &used_pipes_mask,
+						 master_pipes_mask,
+						 valid_pipes_mask));
 
-		require_outputs_connected(active_outputs, num_active);
-		for (i = 0; i < num_active; i++)
-			crtcs |= active_outputs[i]->config.valid_crtc_index_mask;
+	select_non_joiner_modes(drm_fd, active_outputs, num_active);
 
-		igt_info("MST subset of %d outputs: no valid CRTC assignment, skipping\n",
-			 num_active);
-		return igt_hweight(crtcs) >= num_active ? SUBSET_NO_FIT :
-							  SUBSET_NO_CRTC;
-	}
-
-	if (!select_non_joiner_modes(drm_fd, active_outputs, num_active))
-		return SUBSET_NO_FIT;
-
-	if (!fit_modes_with_primary_fb(display, active_outputs, num_active)) {
-		igt_info("MST subset of %d outputs: unable to fit modes in bw, skipping\n",
-			 num_active);
-		return SUBSET_NO_FIT;
-	}
+	igt_require_f(fit_modes_with_primary_fb(display, active_outputs, num_active),
+		      "Unable to fit modes in bw\n");
 
 	create_fbs_for_outputs(drm_fd, active_outputs, num_active, fbs);
 
@@ -301,8 +261,6 @@ run_mst_subset_and_verify(igt_display_t *display,
 		igt_plane_set_fb(primary, NULL);
 		igt_remove_fb(drm_fd, &fbs[i]);
 	}
-
-	return SUBSET_RAN;
 }
 
 static int discover_mst_roots(igt_display_t *display,
@@ -371,12 +329,9 @@ static void mst_suspend_read_crc(igt_display_t *display)
 
 	for (i = 0; i < num_roots; i++) {
 		igt_dynamic_f("mst-root-%d", roots[i].root_id) {
-			bool ran_any = false, ran_multi = false;
-			bool multi_unfit = false;
 			int mask;
 
 			for (mask = 1; mask < (1 << roots[i].num_mst); mask++) {
-				enum subset_result res;
 				int bit, idx = 0;
 
 				for (bit = 0; bit < roots[i].num_mst; bit++) {
@@ -396,24 +351,13 @@ static void mst_suspend_read_crc(igt_display_t *display)
 
 				igt_display_reset(display);
 
-				res = run_mst_subset_and_verify(display,
-								active_outputs,
-								num_active,
-								n_crtcs,
-								master_pipes_mask,
-								valid_pipes_mask);
-				if (res == SUBSET_RAN) {
-					ran_any = true;
-					ran_multi |= num_active > 1;
-				} else if (res == SUBSET_NO_FIT && num_active > 1) {
-					multi_unfit = true;
-				}
+				run_mst_subset_and_verify(display,
+							  active_outputs,
+							  num_active,
+							  n_crtcs,
+							  master_pipes_mask,
+							  valid_pipes_mask);
 			}
-			igt_require_f(ran_any,
-				      "No MST output subset could be set up\n");
-			/* Don't pass on single streams alone when multi-stream had CRTCs. */
-			igt_require_f(ran_multi || !multi_unfit,
-				      "No multi-stream MST subset could be set up\n");
 		}
 	}
 }

@@ -17,6 +17,9 @@ static int get_required_pipes(int drm_fd, igt_output_t *output)
 	int max_dotclock;
 	drmModeModeInfo mode;
 
+	if (!is_intel_device(drm_fd))
+		return -1;
+
 	max_dotclock = igt_get_max_dotclock(drm_fd);
 
 	is_ultra = ultrajoiner_mode_found(drm_fd,
@@ -46,23 +49,16 @@ static int get_required_pipes(int drm_fd, igt_output_t *output)
 static int find_consecutive_pipes(int n_pipes,
 				  uint32_t available_pipes_mask,
 				  uint32_t master_pipes_mask,
-				  igt_output_t *output,
 				  int count)
 {
 	int i = 0, pipe_idx = 0;
 	bool can_use;
 
 	for (int start = 0; start < n_pipes; start++) {
-		igt_crtc_t *crtc;
-
 		if (((start + count) - 1) >= n_pipes)
 			break;
 
 		if ((count > 1) && (!(BIT(start) & master_pipes_mask)))
-			continue;
-
-		crtc = igt_crtc_for_pipe(output->display, start);
-		if (!crtc || !igt_crtc_connector_valid(crtc, output))
 			continue;
 
 		can_use = true;
@@ -77,33 +73,6 @@ static int find_consecutive_pipes(int n_pipes,
 			return start;
 	}
 	return -1;
-}
-
-/*
- * Augmenting-path step of a 1:1 output-to-pipe matching: find a free valid
- * pipe for outputs[idx], moving earlier outputs to other pipes if needed.
- * owner[pipe] holds the index of the output using that pipe, or -1.
- */
-static bool match_output_to_pipe(igt_output_t **outputs, int idx, int n_pipes,
-				 uint32_t available_pipes_mask, int *owner,
-				 uint32_t *visited)
-{
-	for (int pipe = 0; pipe < n_pipes; pipe++) {
-		igt_crtc_t *crtc = igt_crtc_for_pipe(outputs[idx]->display, pipe);
-
-		if (!(BIT(pipe) & available_pipes_mask) || (*visited & BIT(pipe)) ||
-		    !crtc || !igt_crtc_connector_valid(crtc, outputs[idx]))
-			continue;
-
-		*visited |= BIT(pipe);
-		if (owner[pipe] < 0 ||
-		    match_output_to_pipe(outputs, owner[pipe], n_pipes,
-					 available_pipes_mask, owner, visited)) {
-			owner[pipe] = idx;
-			return true;
-		}
-	}
-	return false;
 }
 
 static enum hardware_pipe get_next_master_pipe(uint32_t pipe_mask)
@@ -154,12 +123,10 @@ void igt_set_all_master_pipes_for_platform(igt_display_t *display, uint32_t *mas
  * @valid_pipes_mask: bitmask of valid (non-fused) pipes
  *
  * Assign pipes to outputs based on the number of required pipes.
- * On Intel this assigns 1, 2, or 4 consecutive pipes to each output; on other
- * drivers it assigns one pipe per output that the connector can drive.
+ * This function will assign 1, 2, or 4 consecutive pipes to each output.
  * It will also mark the used pipes in the bitmask.
  *
- * Returns: true if all outputs can be assigned successfully; false otherwise,
- * leaving @used_pipes_mask unchanged.
+ * Returns: true if all outputs can be assigned successfully; false otherwise.
  */
 bool igt_assign_pipes_for_outputs(int drm_fd,
 				  igt_output_t **outputs,
@@ -171,63 +138,25 @@ bool igt_assign_pipes_for_outputs(int drm_fd,
 {
 	int i = 0, idx  = 0, needed = 0, start = 0;
 	uint32_t available_pipes_mask = 0;
-	uint32_t orig_used_pipes_mask = *used_pipes_mask;
 	enum hardware_pipe mp = PIPE_NONE;
 	igt_output_t *out;
-
-	/* No joiner: one pipe per output, matched so asymmetric CRTC masks fit. */
-	if (!is_intel_device(drm_fd)) {
-		int owner[IGT_MAX_PIPES];
-
-		_Static_assert(IGT_MAX_PIPES <= 32,
-			       "visited mask requires IGT_MAX_PIPES <= 32");
-		igt_assert_lte(n_pipes, IGT_MAX_PIPES);
-		available_pipes_mask = (~(*used_pipes_mask)) & valid_pipes_mask;
-		for (i = 0; i < IGT_MAX_PIPES; i++)
-			owner[i] = -1;
-
-		for (idx = 0; idx < num_outputs; idx++) {
-			uint32_t visited = 0;
-
-			if (!match_output_to_pipe(outputs, idx, n_pipes,
-						  available_pipes_mask, owner,
-						  &visited)) {
-				igt_debug("Cannot allocate a pipe for output %s\n",
-					  outputs[idx]->name);
-				return false;
-			}
-		}
-
-		idx = num_outputs - 1;
-		for (start = 0; start < n_pipes; start++) {
-			if (owner[start] < 0)
-				continue;
-
-			out = outputs[owner[start]];
-			igt_info("Assigning pipe %s to output %s\n",
-				 kmstest_pipe_name(start), out->name);
-			igt_output_set_crtc(out, igt_crtc_for_pipe(out->display, start));
-			if (!igt_output_is_connected(out))
-				goto fail;
-			*used_pipes_mask |= BIT(start);
-		}
-		return true;
-	}
 
 	for (idx = 0; idx < num_outputs; idx++) {
 		igt_crtc_t *crtc;
 
 		out = outputs[idx];
 		needed = get_required_pipes(drm_fd, out);
+		if (needed < 0)
+			return false;
 
 		available_pipes_mask = (~(*used_pipes_mask)) & valid_pipes_mask;
 		start = find_consecutive_pipes(n_pipes, available_pipes_mask,
-					       master_pipes_mask, out, needed);
+				master_pipes_mask, needed);
 
 		if (start < 0) {
 			igt_debug("Cannot allocate %d consecutive pipes for output %s\n",
 					needed, out->name);
-			goto fail;
+			return false;
 		}
 
 		igt_info("Assigning %d pipes [start=%s..%s] to output %s\n",
@@ -243,27 +172,17 @@ bool igt_assign_pipes_for_outputs(int drm_fd,
 			if (mp == PIPE_NONE) {
 				igt_debug("Failed to confirm master pipe for %s\n",
 						out->name);
-				goto fail;
+				return false;
 			}
 			igt_debug("Using pipe %s as master.\n", igt_crtc_name(crtc));
 		}
 
 		igt_output_set_crtc(out, crtc);
-		/* set_crtc re-reads the connector; an MST output may be gone */
-		if (!igt_output_is_connected(out))
-			goto fail;
 
 		for (i = 0; i < needed; i++)
 			*used_pipes_mask |= BIT(start + i);
 	}
 	return true;
-
-fail:
-	/* Leave no output bound to a CRTC when the whole set cannot be assigned. */
-	for (i = 0; i <= idx; i++)
-		igt_output_set_crtc(outputs[i], NULL);
-	*used_pipes_mask = orig_used_pipes_mask;
-	return false;
 }
 
 /**

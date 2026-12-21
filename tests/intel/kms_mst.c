@@ -13,8 +13,8 @@
 
 #include "igt.h"
 #include "igt_sysfs.h"
-#include "intel/kms_mst_helper.h"
-#include "intel/kms_joiner_helper.h"
+#include "kms_mst_helper.h"
+#include "kms_joiner_helper.h"
 #include <limits.h>
 
 /**
@@ -257,8 +257,7 @@ run_mst_subset_and_verify(igt_display_t *display,
 							  SUBSET_NO_CRTC;
 	}
 
-	if (is_intel_device(drm_fd) &&
-	    !select_non_joiner_modes(drm_fd, active_outputs, num_active))
+	if (!select_non_joiner_modes(drm_fd, active_outputs, num_active))
 		return SUBSET_NO_FIT;
 
 	if (!fit_modes_with_primary_fb(display, active_outputs, num_active)) {
@@ -357,7 +356,7 @@ static void mst_suspend_read_crc(igt_display_t *display)
 	struct mst_root_info roots[IGT_MAX_PIPES];
 	igt_output_t *active_outputs[MAX_MST_OUTPUT];
 	uint32_t valid_pipes_mask = 0;
-	uint32_t master_pipes_mask = 0;
+	uint32_t master_pipes_mask;
 	int n_crtcs = igt_display_n_crtcs(display);
 	int num_roots, num_active, i;
 	igt_crtc_t *crtc;
@@ -365,9 +364,7 @@ static void mst_suspend_read_crc(igt_display_t *display)
 	for_each_crtc(display, crtc)
 		valid_pipes_mask |= BIT(crtc->hardware_pipe);
 
-	if (is_intel_device(display->drm_fd))
-		igt_set_all_master_pipes_for_platform(display,
-						      &master_pipes_mask);
+	igt_set_all_master_pipes_for_platform(display, &master_pipes_mask);
 
 	num_roots = discover_mst_roots(display, roots);
 	igt_require_f(num_roots > 0, "No MST roots found\n");
@@ -427,11 +424,10 @@ int igt_main()
 	int drm_fd;
 
 	igt_fixture() {
-		drm_fd = drm_open_driver_master(DRIVER_ANY);
+		drm_fd = drm_open_driver_master(DRIVER_INTEL | DRIVER_XE);
 		kmstest_set_vt_graphics_mode();
 		igt_require_pipe_crc(drm_fd);
 		igt_display_require(&display, drm_fd);
-		igt_require(display.is_atomic);
 		igt_display_require_output(&display);
 	}
 

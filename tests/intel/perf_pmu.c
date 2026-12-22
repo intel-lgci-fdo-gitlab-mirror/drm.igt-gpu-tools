@@ -406,6 +406,83 @@ busy_start(int gem_fd, const intel_ctx_t *ctx,
 }
 
 /*
+ * Per-engine timeslice saved by busy-double-start, indexed by the engine's
+ * position in the context engine map. 0 is a valid timeslice (it disables
+ * timeslicing), so a value of -1 marks an entry with nothing to restore. The
+ * engine name is kept so that the exit handler can restore without a context.
+ */
+static struct {
+	int value;
+	char name[sizeof(((struct intel_execution_engine2 *)0)->name)];
+} saved_timeslice[GEM_MAX_ENGINES] = {
+	[0 ... GEM_MAX_ENGINES - 1] = { .value = -1 }
+};
+
+static bool __set_timeslice(int fd, const char *engine, unsigned int value)
+{
+	unsigned int delay;
+
+	if (gem_engine_property_printf(fd, engine, "timeslice_duration_ms",
+				       "%u", value) <= 0)
+		return false;
+
+	if (gem_engine_property_scanf(fd, engine, "timeslice_duration_ms",
+				      "%u", &delay) != 1)
+		return false;
+
+	return delay == value;
+}
+
+static void set_timeslice(int fd, const char *engine, unsigned int value)
+{
+	igt_debug("setting timeslice to %u ms\n", value);
+	igt_assert_f(__set_timeslice(fd, engine, value),
+		     "Failed to set timeslice %u ms on %s\n", value, engine);
+}
+
+/*
+ * Restore every saved timeslice without asserting, so that one failure does
+ * not prevent the remaining engines from being restored. Failed entries are
+ * kept so that the exit handler can retry them. The names of the engines that
+ * failed are written to @failed as a comma separated list.
+ */
+static unsigned int __restore_timeslices(int fd, char *failed, size_t len)
+{
+	unsigned int nfailed = 0;
+	size_t used = 0;
+
+	if (len)
+		failed[0] = '\0';
+
+	for (int i = 0; i < GEM_MAX_ENGINES; i++) {
+		if (saved_timeslice[i].value == -1)
+			continue;
+
+		if (__set_timeslice(fd, saved_timeslice[i].name,
+				    saved_timeslice[i].value)) {
+			saved_timeslice[i].value = -1;
+			continue;
+		}
+
+		nfailed++;
+		if (used < len)
+			used += snprintf(failed + used, len - used, "%s%s",
+					 used ? ", " : "",
+					 saved_timeslice[i].name);
+	}
+
+	return nfailed;
+}
+
+static void restore_timeslices(int fd)
+{
+	char failed[GEM_MAX_ENGINES * (sizeof(saved_timeslice[0].name) + 2)];
+
+	igt_assert_f(__restore_timeslices(fd, failed, sizeof(failed)) == 0,
+		     "Failed to restore timeslice on engine(s): %s\n", failed);
+}
+
+/*
  * This test has a potentially low rate of catching the issue it is trying to
  * catch. Or in other words, quite high rate of false negative successes. We
  * will depend on the CI systems running it a lot to detect issues.
@@ -420,6 +497,26 @@ busy_double_start(int gem_fd, const intel_ctx_t *ctx,
 	const intel_ctx_t *tmp_ctx;
 	int fd;
 	uint64_t ahnd = get_reloc_ahnd(gem_fd, ctx->id), ahndN;
+
+	/*
+	 * Set a larger timeslice to minimize the engine busyness differences
+	 * due to context switch times. The saved value is restored at the end
+	 * of the test, or by the fixture following the subtest (or the exit
+	 * handler) if the test fails before that.
+	 */
+	if (gem_using_guc_submission(gem_fd)) {
+		int saved;
+
+		igt_assert(e->flags < GEM_MAX_ENGINES);
+		igt_require(gem_engine_property_scanf(gem_fd, e->name,
+						      "timeslice_duration_ms",
+						      "%d", &saved) == 1);
+		igt_debug("initial timeslice %d ms\n", saved);
+		snprintf(saved_timeslice[e->flags].name,
+			 sizeof(saved_timeslice[e->flags].name), "%s", e->name);
+		saved_timeslice[e->flags].value = saved;
+		set_timeslice(gem_fd, e->name, 10);
+	}
 
 	tmp_ctx = intel_ctx_create(gem_fd, &ctx->cfg);
 	ahndN = get_reloc_ahnd(gem_fd, tmp_ctx->id);
@@ -473,6 +570,8 @@ busy_double_start(int gem_fd, const intel_ctx_t *ctx,
 	intel_ctx_destroy(gem_fd, tmp_ctx);
 	put_ahnd(ahnd);
 	put_ahnd(ahndN);
+
+	restore_timeslices(gem_fd);
 
 	assert_within_epsilon(val, ts[1] - ts[0], tolerance);
 	igt_assert_eq(val2, 0);
@@ -2232,6 +2331,20 @@ static void pmu_read(int i915)
 int fd = -1;
 uint32_t *stash_min, *stash_max, *stash_boost;
 
+/*
+ * Restores timeslices left behind if the test is terminated before the
+ * busy-double-start cleanup fixture runs, e.g. by the igt_runner timeout.
+ * Asserting is not allowed in an exit handler, so failures are only logged.
+ */
+static void restore_timeslices_exit_handler(int sig)
+{
+	char failed[GEM_MAX_ENGINES * (sizeof(saved_timeslice[0].name) + 2)];
+
+	if (__restore_timeslices(fd, failed, sizeof(failed)))
+		igt_warn("Failed to restore timeslice on engine(s): %s\n",
+			 failed);
+}
+
 static void save_sysfs_freq(int i915)
 {
 	int gt, num_gts, sysfs, tmp;
@@ -2432,10 +2545,26 @@ int igt_main()
 	 * enabled after two batches are running.
 	 */
 	igt_subtest_group() {
-		igt_fixture() gem_require_contexts(fd);
+		bool has_contexts = false;
+		/* volatile: set in the subtest and read after a failure longjmp */
+		volatile bool needs_restore = false;
 
-		test_each_engine("busy-double-start", fd, ctx, e)
-			busy_double_start(fd, ctx, e);
+		igt_fixture()
+			has_contexts = gem_has_contexts(fd);
+
+		igt_subtest_with_dynamic("busy-double-start") {
+			igt_require(has_contexts);
+			igt_install_exit_handler(restore_timeslices_exit_handler);
+			needs_restore = true;
+
+			for_each_ctx_engine(fd, ctx, e)
+				igt_dynamic_f("%s", e->name)
+					busy_double_start(fd, ctx, e);
+		}
+
+		igt_fixture()
+			if (needs_restore)
+				restore_timeslices(fd);
 	}
 
 	/**

@@ -252,7 +252,8 @@ static bool is_et_check_needed(data_t *data)
 	case PSR_MODE_2:
 	case PSR_MODE_2_SEL_FETCH:
 	case PSR_MODE_2_ET:
-		return psr_sink_support(data->drm_fd, data->debugfs_fd,
+		return intel_display_ver(data->devid) >= 20 &&
+		       psr_sink_support(data->drm_fd, data->debugfs_fd,
 					PSR_MODE_2_ET, data->output);
 	default:
 		igt_assert(false);
